@@ -1,0 +1,262 @@
+import type { StoredJob, ScoredJob, KeywordMatch, JobTrack } from "./types.js";
+
+// Weight tiers: [titleWeight, descriptionWeight]
+const TIER1: [number, number] = [10, 5];
+const TIER2: [number, number] = [6, 3];
+const TIER3: [number, number] = [3, 1];
+
+interface KeywordDef {
+  pattern: RegExp;
+  label: string;
+  weights: [number, number];
+  track: "frontend" | "backend";
+}
+
+function kw(
+  label: string,
+  weights: [number, number],
+  track: "frontend" | "backend",
+  pattern?: RegExp
+): KeywordDef {
+  return {
+    pattern: pattern ?? new RegExp(`\\b${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i"),
+    label,
+    weights,
+    track,
+  };
+}
+
+// --- Frontend / Mobile keywords -----------------------------------------
+
+const FRONTEND_KEYWORDS: KeywordDef[] = [
+  // Tier 1 — role-defining
+  kw("frontend engineer", TIER1, "frontend", /\bfront[\s-]?end\s+engineer/i),
+  kw("frontend developer", TIER1, "frontend", /\bfront[\s-]?end\s+developer/i),
+  kw("React developer", TIER1, "frontend", /\breact\s+developer/i),
+  kw("UI engineer", TIER1, "frontend", /\bui\s+engineer/i),
+  kw("mobile developer", TIER1, "frontend", /\bmobile\s+developer/i),
+  kw("mobile engineer", TIER1, "frontend", /\bmobile\s+engineer/i),
+  kw("React Native", TIER1, "frontend", /\breact\s*native/i),
+  kw("Flutter", TIER1, "frontend"),
+  kw("iOS developer", TIER1, "frontend", /\bios\s+developer/i),
+  kw("Android developer", TIER1, "frontend", /\bandroid\s+developer/i),
+  kw("full stack", TIER1, "frontend", /\bfull[\s-]?stack/i),
+
+  // Tier 2 — strong indicators, specific tools/frameworks
+  kw("Next.js", TIER2, "frontend", /\bnext\.?js\b/i),
+  kw("Angular", TIER2, "frontend"),
+  kw("Svelte", TIER2, "frontend"),
+  kw("TypeScript", TIER2, "frontend"),
+  kw("Tailwind", TIER2, "frontend", /\btailwind/i),
+  kw("Styled Components", TIER2, "frontend", /\bstyled[\s-]?components/i),
+  kw("Redux", TIER2, "frontend"),
+  kw("Zustand", TIER2, "frontend"),
+  kw("React Query", TIER2, "frontend", /\breact[\s-]?query/i),
+  kw("Vite", TIER2, "frontend"),
+  kw("Webpack", TIER2, "frontend"),
+  kw("Storybook", TIER2, "frontend"),
+  kw("Figma", TIER2, "frontend"),
+  kw("Responsive Design", TIER2, "frontend", /\bresponsive\s+design/i),
+  kw("Accessibility", TIER2, "frontend", /\baccessibility|a11y\b/i),
+  kw("SSR", TIER2, "frontend", /\bssr\b/i),
+  kw("SSG", TIER2, "frontend", /\bssg\b/i),
+  kw("SPA", TIER2, "frontend", /\bspa\b/i),
+  kw("Expo", TIER2, "frontend"),
+  kw("SwiftUI", TIER2, "frontend"),
+  kw("Jetpack Compose", TIER2, "frontend", /\bjetpack\s+compose/i),
+  kw("Swift", TIER2, "frontend"),
+  kw("Kotlin", TIER2, "frontend"),
+  kw("App Store", TIER2, "frontend", /\bapp\s+store/i),
+  kw("Google Play", TIER2, "frontend", /\bgoogle\s+play/i),
+  kw("Web Components", TIER2, "frontend", /\bweb\s+components/i),
+
+  // Tier 3 — supporting signals
+  kw("HTML", TIER3, "frontend"),
+  kw("CSS", TIER3, "frontend", /\bcss\b/i),
+  kw("JavaScript", TIER3, "frontend"),
+  kw("SASS", TIER3, "frontend", /\bsass\b/i),
+  kw("SCSS", TIER3, "frontend", /\bscss\b/i),
+  kw("LESS", TIER3, "frontend", /\bless\b/i),
+  kw("Bootstrap", TIER3, "frontend"),
+  kw("Material UI", TIER3, "frontend", /\bmaterial[\s-]?ui\b/i),
+  kw("Chakra UI", TIER3, "frontend", /\bchakra[\s-]?ui\b/i),
+  kw("shadcn", TIER3, "frontend", /\bshadcn/i),
+  kw("Design System", TIER3, "frontend", /\bdesign\s+system/i),
+  kw("UI/UX", TIER3, "frontend", /\bui\s*\/?\s*ux/i),
+  kw("PWA", TIER3, "frontend", /\bpwa\b/i),
+  kw("mobile app", TIER3, "frontend", /\bmobile\s+app/i),
+];
+
+// --- Backend keywords ---------------------------------------------------
+
+const BACKEND_KEYWORDS: KeywordDef[] = [
+  // Tier 1 — role-defining
+  kw("backend engineer", TIER1, "backend", /\bback[\s-]?end\s+engineer/i),
+  kw("backend developer", TIER1, "backend", /\bback[\s-]?end\s+developer/i),
+  kw("Node.js", TIER1, "backend", /\bnode\.?js\b/i),
+  kw("API developer", TIER1, "backend", /\bapi\s+developer/i),
+  kw("software engineer", TIER1, "backend", /\bsoftware\s+engineer/i),
+
+  // Tier 2 — strong indicators
+  kw("Express", TIER2, "backend", /\bexpress\.?js?\b/i),
+  kw("NestJS", TIER2, "backend", /\bnest\.?js\b/i),
+  kw("Fastify", TIER2, "backend"),
+  kw("REST API", TIER2, "backend", /\brest\s*api/i),
+  kw("GraphQL", TIER2, "backend"),
+  kw("TypeORM", TIER2, "backend"),
+  kw("Drizzle", TIER2, "backend"),
+  kw("PostgreSQL", TIER2, "backend"),
+  kw("MongoDB", TIER2, "backend"),
+  kw("MySQL", TIER2, "backend"),
+  kw("Redis", TIER2, "backend"),
+  kw("Docker", TIER2, "backend"),
+  kw("AWS", TIER2, "backend", /\baws\b/i),
+  kw("GCP", TIER2, "backend", /\bgcp\b/i),
+  kw("Azure", TIER2, "backend"),
+  kw("Microservices", TIER2, "backend"),
+  kw("Serverless", TIER2, "backend"),
+  kw("Firebase", TIER2, "backend"),
+  kw("Supabase", TIER2, "backend"),
+  kw("Kafka", TIER2, "backend"),
+  kw("RabbitMQ", TIER2, "backend"),
+  kw("Kubernetes", TIER2, "backend"),
+  kw("tRPC", TIER2, "backend", /\btrpc\b/i),
+  kw("WebSocket", TIER2, "backend", /\bwebsocket/i),
+  kw("OAuth", TIER2, "backend", /\boauth/i),
+  kw("JWT", TIER2, "backend", /\bjwt\b/i),
+  kw("Jest", TIER2, "backend", /\bjest\b/i),
+
+  // Tier 3 — supporting signals
+  kw("SQL", TIER3, "backend", /\bsql\b/i),
+  kw("NoSQL", TIER3, "backend", /\bnosql\b/i),
+  kw("CI/CD", TIER3, "backend", /\bci\s*\/?\s*cd\b/i),
+  kw("Git", TIER3, "backend", /\bgit\b/i),
+  kw("Clean Code", TIER3, "backend", /\bclean[\s-]?code/i),
+  kw("Linux", TIER3, "backend"),
+  kw("Python", TIER3, "backend"),
+  kw("Django", TIER3, "backend"),
+  kw("FastAPI", TIER3, "backend"),
+  kw("Nginx", TIER3, "backend", /\bnginx\b/i),
+  kw("ElasticSearch", TIER3, "backend", /\belastic\s*search/i),
+];
+
+const ALL_KEYWORDS = [...FRONTEND_KEYWORDS, ...BACKEND_KEYWORDS];
+
+// --- "React" disambiguation (avoid non-programming uses) ----------------
+
+const REACT_PATTERN = /\breact\b/i;
+const REACT_POSITIVE = /\b(component|hook|jsx|tsx|redux|next\.?js|state\s+management|frontend|front[\s-]?end|ui|web\s+app|react\s*native|developer|engineer|typescript)\b/i;
+const REACT_NEGATIVE = /\b(chemical\s+react|nuclear\s+react|emotional\s+react)\b/i;
+
+function getReactWeight(text: string): number {
+  const hasPositive = REACT_POSITIVE.test(text);
+  const hasNegative = REACT_NEGATIVE.test(text);
+
+  if (hasPositive && !hasNegative) return 1;
+  if (hasNegative && !hasPositive) return 0;
+  if (hasPositive && hasNegative) return 0.5;
+  return 0.5;
+}
+
+// --- Scoring engine -----------------------------------------------------
+
+function matchKeywords(
+  text: string,
+  location: "title" | "description",
+  keywords: KeywordDef[]
+): KeywordMatch[] {
+  const matches: KeywordMatch[] = [];
+  for (const kwd of keywords) {
+    if (kwd.pattern.test(text)) {
+      const weight = location === "title" ? kwd.weights[0] : kwd.weights[1];
+      matches.push({
+        keyword: kwd.label,
+        location,
+        weight,
+        track: kwd.track,
+      });
+    }
+  }
+  return matches;
+}
+
+export function scoreJob(job: StoredJob): ScoredJob | null {
+  const titleLower = job.title.toLowerCase();
+  const descLower = job.description.toLowerCase();
+  const fullText = `${titleLower} ${descLower}`;
+
+  const matches: KeywordMatch[] = [
+    ...matchKeywords(titleLower, "title", ALL_KEYWORDS),
+    ...matchKeywords(descLower, "description", ALL_KEYWORDS),
+  ];
+
+  // Handle "React" as a special keyword (disambiguation)
+  if (REACT_PATTERN.test(fullText)) {
+    const reactMultiplier = getReactWeight(fullText);
+    if (reactMultiplier > 0) {
+      if (REACT_PATTERN.test(titleLower)) {
+        matches.push({
+          keyword: "React",
+          location: "title",
+          weight: Math.round(TIER1[0] * reactMultiplier),
+          track: "frontend",
+        });
+      }
+      if (REACT_PATTERN.test(descLower)) {
+        matches.push({
+          keyword: "React",
+          location: "description",
+          weight: Math.round(TIER1[1] * reactMultiplier),
+          track: "frontend",
+        });
+      }
+    }
+  }
+
+  if (matches.length === 0) return null;
+
+  // Deduplicate: same keyword + same location -> keep highest weight
+  const deduped = new Map<string, KeywordMatch>();
+  for (const m of matches) {
+    const key = `${m.keyword}|${m.location}`;
+    const existing = deduped.get(key);
+    if (!existing || m.weight > existing.weight) {
+      deduped.set(key, m);
+    }
+  }
+
+  const uniqueMatches = Array.from(deduped.values());
+  const frontendScore = uniqueMatches
+    .filter((m) => m.track === "frontend")
+    .reduce((sum, m) => sum + m.weight, 0);
+  const backendScore = uniqueMatches
+    .filter((m) => m.track === "backend")
+    .reduce((sum, m) => sum + m.weight, 0);
+  const score = frontendScore + backendScore;
+
+  if (score === 0) return null;
+
+  let track: JobTrack;
+  if (frontendScore > 0 && backendScore > 0) track = "fullstack";
+  else if (frontendScore > backendScore) track = "frontend";
+  else track = "backend";
+
+  return {
+    ...job,
+    score,
+    frontendScore,
+    backendScore,
+    track,
+    matchedKeywords: uniqueMatches,
+  };
+}
+
+export function scoreJobs(jobs: StoredJob[]): ScoredJob[] {
+  const scored: ScoredJob[] = [];
+  for (const job of jobs) {
+    const result = scoreJob(job);
+    if (result) scored.push(result);
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored;
+}

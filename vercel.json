@@ -1,0 +1,9 @@
+{
+  "buildCommand": "",
+  "outputDirectory": ".",
+  "functions": {
+    "api/collect.ts": {
+      "maxDuration": 10
+    }
+  }
+}
