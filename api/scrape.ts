@@ -6,7 +6,7 @@ import { analyzeTopJobs } from "../lib/ai.js";
 import { notifyNewJobs, notifyError } from "../lib/discord.js";
 import type { AIAnalysis } from "../lib/types.js";
 
-export const config = { maxDuration: 300 };
+export const config = { maxDuration: 60 };
 
 export async function GET(request: Request): Promise<Response> {
   const cfg = getConfig();

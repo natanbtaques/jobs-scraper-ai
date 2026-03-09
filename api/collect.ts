@@ -4,7 +4,7 @@ import { scoreJobs } from "../lib/scoring.js";
 import { notifyNewJobs, notifyError } from "../lib/discord.js";
 import type { StoredJob } from "../lib/types.js";
 
-export const config = { maxDuration: 10 };
+export const config = { maxDuration: 60 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function normalizeJob(raw: any, datasetId: string): StoredJob {

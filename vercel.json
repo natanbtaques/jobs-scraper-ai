@@ -3,7 +3,10 @@
   "outputDirectory": ".",
   "functions": {
     "api/collect.ts": {
-      "maxDuration": 10
+      "maxDuration": 60
+    },
+    "api/scrape.ts": {
+      "maxDuration": 60
     }
   }
 }
