@@ -29,7 +29,7 @@ function kw(
 // --- Frontend / Mobile keywords -----------------------------------------
 
 const FRONTEND_KEYWORDS: KeywordDef[] = [
-  // Tier 1 — role-defining
+  // Tier 1 — role-defining (English)
   kw("frontend engineer", TIER1, "frontend", /\bfront[\s-]?end\s+engineer/i),
   kw("frontend developer", TIER1, "frontend", /\bfront[\s-]?end\s+developer/i),
   kw("React developer", TIER1, "frontend", /\breact\s+developer/i),
@@ -41,6 +41,12 @@ const FRONTEND_KEYWORDS: KeywordDef[] = [
   kw("iOS developer", TIER1, "frontend", /\bios\s+developer/i),
   kw("Android developer", TIER1, "frontend", /\bandroid\s+developer/i),
   kw("full stack", TIER1, "frontend", /\bfull[\s-]?stack/i),
+  // Tier 1 — role-defining (Portuguese / Brazil)
+  kw("desenvolvedor frontend", TIER1, "frontend", /\bdesenvolvedor\s+front[\s-]?end/i),
+  kw("desenvolvedor mobile", TIER1, "frontend", /\bdesenvolvedor\s+mobile/i),
+  kw("desenvolvedor fullstack", TIER1, "frontend", /\bdesenvolvedor\s+full[\s-]?stack/i),
+  kw("desenvolvedor iOS", TIER1, "frontend", /\bdesenvolvedor\s+ios/i),
+  kw("desenvolvedor Android", TIER1, "frontend", /\bdesenvolvedor\s+android/i),
 
   // Tier 2 — strong indicators, specific tools/frameworks
   kw("Next.js", TIER2, "frontend", /\bnext\.?js\b/i),
@@ -90,12 +96,16 @@ const FRONTEND_KEYWORDS: KeywordDef[] = [
 // --- Backend keywords ---------------------------------------------------
 
 const BACKEND_KEYWORDS: KeywordDef[] = [
-  // Tier 1 — role-defining
+  // Tier 1 — role-defining (English)
   kw("backend engineer", TIER1, "backend", /\bback[\s-]?end\s+engineer/i),
   kw("backend developer", TIER1, "backend", /\bback[\s-]?end\s+developer/i),
   kw("Node.js", TIER1, "backend", /\bnode\.?js\b/i),
   kw("API developer", TIER1, "backend", /\bapi\s+developer/i),
   kw("software engineer", TIER1, "backend", /\bsoftware\s+engineer/i),
+  // Tier 1 — role-defining (Portuguese / Brazil)
+  kw("desenvolvedor backend", TIER1, "backend", /\bdesenvolvedor\s+back[\s-]?end/i),
+  kw("desenvolvedor de software", TIER1, "backend", /\bdesenvolvedor\s+de\s+software/i),
+  kw("engenheiro de software", TIER1, "backend", /\bengenheiro\s+de\s+software/i),
 
   // Tier 2 — strong indicators
   kw("Express", TIER2, "backend", /\bexpress\.?js?\b/i),
