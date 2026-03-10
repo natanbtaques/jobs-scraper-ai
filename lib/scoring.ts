@@ -152,6 +152,34 @@ const BACKEND_KEYWORDS: KeywordDef[] = [
 
 const ALL_KEYWORDS = [...FRONTEND_KEYWORDS, ...BACKEND_KEYWORDS];
 
+// --- Work modality bonus -----------------------------------------------
+
+const REMOTE_PATTERN = /\b(remoto|remote|100%?\s*remoto?|trabalho\s+remoto|home[\s-]?office)\b/i;
+const HYBRID_PATTERN = /\bh[íi]brido\b/i;
+const ONSITE_PATTERN = /\b(presencial|on[\s-]?site|onsite)\b/i;
+
+function getWorkModalityBonus(title: string, description: string, location: string): number {
+  const text = `${title} ${description} ${location}`;
+  if (REMOTE_PATTERN.test(text)) return 15;
+  if (HYBRID_PATTERN.test(text)) return 5;
+  if (ONSITE_PATTERN.test(text)) return 0;
+  return 0;
+}
+
+// --- Seniority bonus ---------------------------------------------------
+
+const PLENO_PATTERN = /\bpleno\b/i;
+const JUNIOR_PATTERN = /\b(j[úu]nior|jr\.?)\b/i;
+const SENIOR_PATTERN = /\bs[êe]nior\b/i;
+
+function getSeniorityBonus(title: string, description: string): number {
+  const text = `${title} ${description}`;
+  if (PLENO_PATTERN.test(text)) return 10;
+  if (JUNIOR_PATTERN.test(text)) return 5;
+  if (SENIOR_PATTERN.test(text)) return 0;
+  return 0; // no seniority info → neutral
+}
+
 // --- "React" disambiguation (avoid non-programming uses) ----------------
 
 const REACT_PATTERN = /\breact\b/i;
@@ -242,7 +270,9 @@ export function scoreJob(job: StoredJob): ScoredJob | null {
   const backendScore = uniqueMatches
     .filter((m) => m.track === "backend")
     .reduce((sum, m) => sum + m.weight, 0);
-  const score = frontendScore + backendScore;
+  const modalityBonus = getWorkModalityBonus(job.title, job.description, job.location);
+  const seniorityBonus = getSeniorityBonus(job.title, job.description);
+  const score = frontendScore + backendScore + modalityBonus + seniorityBonus;
 
   if (score === 0) return null;
 
