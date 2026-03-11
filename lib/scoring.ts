@@ -160,7 +160,7 @@ const ONSITE_PATTERN = /\b(presencial|on[\s-]?site|onsite)\b/i;
 
 function getWorkModalityBonus(title: string, description: string, location: string): number {
   const text = `${title} ${description} ${location}`;
-  if (REMOTE_PATTERN.test(text)) return 25;
+  if (REMOTE_PATTERN.test(text)) return 60;
   if (HYBRID_PATTERN.test(text)) return 5;
   if (ONSITE_PATTERN.test(text)) return -15;
   return 0;
@@ -174,7 +174,7 @@ const SENIOR_PATTERN = /\bs[êe]nior\b/i;
 
 function getSeniorityBonus(title: string, description: string): number {
   const text = `${title} ${description}`;
-  if (PLENO_PATTERN.test(text)) return 20;
+  if (PLENO_PATTERN.test(text)) return 60;
   if (JUNIOR_PATTERN.test(text)) return 5;
   if (SENIOR_PATTERN.test(text)) return 0;
   return 0; // no seniority info → neutral
