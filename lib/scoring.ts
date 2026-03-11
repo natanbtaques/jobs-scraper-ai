@@ -167,6 +167,30 @@ function getWorkModalityBonus(title: string, description: string, location: stri
   return 0;
 }
 
+// --- Location penalty (non-Brazilian, non-remote) ----------------------
+
+const BRAZIL_PATTERN =
+  /\b(brasil|brazil|são paulo|sao paulo|rio de janeiro|belo horizonte|curitiba|porto alegre|salvador|fortaleza|recife|manaus|belém|belem|goiânia|goiania|campinas|florianópolis|florianopolis|vitória|vitoria|natal|maceió|maceio|teresina|campo grande|joão pessoa|joao pessoa|aracaju|macapá|macapa|boa vista|palmas|porto velho|rio branco|sp|rj|mg|rs|pr|sc|ba|ce|pe|am|pa|go|es|rn|pb|al|pi|ms|mt|df|to|ro|ac|ap|rr|ma|se)\b/i;
+
+const FOREIGN_COUNTRY_PATTERN =
+  /\b(united states|usa|u\.s\.a|new york|san francisco|london|united kingdom|uk|germany|deutschland|france|paris|spain|españa|canada|toronto|vancouver|australia|sydney|melbourne|netherlands|amsterdam|sweden|stockholm|portugal|lisbon|lisboa|argentina|buenos aires|chile|santiago|colombia|bogotá|bogota|mexico|méxico|india|bangalore|mumbai|china|beijing|singapore|dubai|uae|japan|tokyo|israel|tel aviv|remote worldwide|worldwide|anywhere|global)\b/i;
+
+function getLocationPenalty(title: string, description: string, location: string): number {
+  const fullText = `${title} ${description} ${location}`;
+  const hasRemote = REMOTE_PATTERN.test(fullText);
+
+  // If remote signal exists anywhere → no penalty
+  if (hasRemote) return 0;
+
+  // If location is clearly Brazilian → no penalty
+  if (BRAZIL_PATTERN.test(location)) return 0;
+
+  // If location is clearly foreign and no remote signal → penalize
+  if (FOREIGN_COUNTRY_PATTERN.test(location)) return -30;
+
+  return 0;
+}
+
 // --- Seniority bonus ---------------------------------------------------
 
 const PLENO_PATTERN = /\bpleno\b/i;
@@ -273,7 +297,8 @@ export function scoreJob(job: StoredJob): ScoredJob | null {
     .reduce((sum, m) => sum + m.weight, 0);
   const modalityBonus = getWorkModalityBonus(job.title, job.description, job.location);
   const seniorityBonus = getSeniorityBonus(job.title, job.description);
-  const score = frontendScore + backendScore + modalityBonus + seniorityBonus;
+  const locationPenalty = getLocationPenalty(job.title, job.description, job.location);
+  const score = frontendScore + backendScore + modalityBonus + seniorityBonus + locationPenalty;
 
   if (score === 0) return null;
 
