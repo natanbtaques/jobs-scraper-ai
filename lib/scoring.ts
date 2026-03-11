@@ -1,6 +1,7 @@
 import type { StoredJob, ScoredJob, KeywordMatch, JobTrack } from "./types.js";
 
 // Weight tiers: [titleWeight, descriptionWeight]
+const TIER_MAIN: [number, number] = [20, 10]; // Natan's core stacks: React, Next.js, Node.js, Jest, TypeScript, JavaScript
 const TIER1: [number, number] = [10, 5];
 const TIER2: [number, number] = [6, 3];
 const TIER3: [number, number] = [3, 1];
@@ -49,10 +50,10 @@ const FRONTEND_KEYWORDS: KeywordDef[] = [
   kw("desenvolvedor Android", TIER1, "frontend", /\bdesenvolvedor\s+android/i),
 
   // Tier 2 — strong indicators, specific tools/frameworks
-  kw("Next.js", TIER2, "frontend", /\bnext\.?js\b/i),
+  kw("Next.js", TIER_MAIN, "frontend", /\bnext\.?js\b/i),
   kw("Angular", TIER2, "frontend"),
   kw("Svelte", TIER2, "frontend"),
-  kw("TypeScript", TIER2, "frontend"),
+  kw("TypeScript", TIER_MAIN, "frontend"),
   kw("Tailwind", TIER2, "frontend", /\btailwind/i),
   kw("Styled Components", TIER2, "frontend", /\bstyled[\s-]?components/i),
   kw("Redux", TIER2, "frontend"),
@@ -79,7 +80,7 @@ const FRONTEND_KEYWORDS: KeywordDef[] = [
   // Tier 3 — supporting signals
   kw("HTML", TIER3, "frontend"),
   kw("CSS", TIER3, "frontend", /\bcss\b/i),
-  kw("JavaScript", TIER3, "frontend"),
+  kw("JavaScript", TIER_MAIN, "frontend"),
   kw("SASS", TIER3, "frontend", /\bsass\b/i),
   kw("SCSS", TIER3, "frontend", /\bscss\b/i),
   kw("LESS", TIER3, "frontend", /\bless\b/i),
@@ -99,7 +100,7 @@ const BACKEND_KEYWORDS: KeywordDef[] = [
   // Tier 1 — role-defining (English)
   kw("backend engineer", TIER1, "backend", /\bback[\s-]?end\s+engineer/i),
   kw("backend developer", TIER1, "backend", /\bback[\s-]?end\s+developer/i),
-  kw("Node.js", TIER1, "backend", /\bnode\.?js\b/i),
+  kw("Node.js", TIER_MAIN, "backend", /\bnode\.?js\b/i),
   kw("API developer", TIER1, "backend", /\bapi\s+developer/i),
   kw("software engineer", TIER1, "backend", /\bsoftware\s+engineer/i),
   // Tier 1 — role-defining (Portuguese / Brazil)
@@ -134,7 +135,7 @@ const BACKEND_KEYWORDS: KeywordDef[] = [
   kw("WebSocket", TIER2, "backend", /\bwebsocket/i),
   kw("OAuth", TIER2, "backend", /\boauth/i),
   kw("JWT", TIER2, "backend", /\bjwt\b/i),
-  kw("Jest", TIER2, "backend", /\bjest\b/i),
+  kw("Jest", TIER_MAIN, "backend", /\bjest\b/i),
 
   // Tier 3 — supporting signals
   kw("SQL", TIER3, "backend", /\bsql\b/i),
@@ -236,7 +237,7 @@ export function scoreJob(job: StoredJob): ScoredJob | null {
         matches.push({
           keyword: "React",
           location: "title",
-          weight: Math.round(TIER1[0] * reactMultiplier),
+          weight: Math.round(TIER_MAIN[0] * reactMultiplier),
           track: "frontend",
         });
       }
@@ -244,7 +245,7 @@ export function scoreJob(job: StoredJob): ScoredJob | null {
         matches.push({
           keyword: "React",
           location: "description",
-          weight: Math.round(TIER1[1] * reactMultiplier),
+          weight: Math.round(TIER_MAIN[1] * reactMultiplier),
           track: "frontend",
         });
       }
