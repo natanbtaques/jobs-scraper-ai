@@ -116,24 +116,34 @@ async function sendWebhook(
   webhookUrl: string,
   payload: DiscordWebhookPayload
 ): Promise<void> {
-  const response = await fetch(webhookUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+  let response: Response;
+  try {
+    response = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    console.error("Discord webhook fetch failed (network error):", err);
+    return;
+  }
 
   if (response.status === 429) {
     const retryAfter = Number(response.headers.get("Retry-After") ?? "3");
     console.log(`Discord rate limited, retrying after ${retryAfter}s`);
     await sleep(retryAfter * 1000);
 
-    const retry = await fetch(webhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!retry.ok) {
-      console.error(`Discord webhook retry failed: ${retry.status}`);
+    try {
+      const retry = await fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!retry.ok) {
+        console.error(`Discord webhook retry failed: ${retry.status}`);
+      }
+    } catch (err) {
+      console.error("Discord webhook retry fetch failed (network error):", err);
     }
     return;
   }
