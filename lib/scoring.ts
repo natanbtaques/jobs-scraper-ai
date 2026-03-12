@@ -153,6 +153,26 @@ const BACKEND_KEYWORDS: KeywordDef[] = [
 
 const ALL_KEYWORDS = [...FRONTEND_KEYWORDS, ...BACKEND_KEYWORDS];
 
+// --- Gig / global-contractor penalty -----------------------------------
+// Jobs targeting all of Latin America or structured as freelance gig work
+// are not genuine Brazilian market jobs — penalize them heavily.
+
+const SPANISH_REQUIRED_PATTERN = /\bspanish\s+(proficiency|required|language)\b/i;
+const GIG_PAYMENT_PATTERN = /\b(paypal\s+or\s+airtm|airtm|independent\s+contractor\s*\/\s*project[\s-]?based)\b/i;
+const US_CLIENT_PATTERN = /\b(us[\s-]?based\s+client|u\.s\.[\s-]?based\s+client)\b/i;
+const CONTRACT_GIG_PATTERN =
+  /\bcontract\s+assignments?\s+require\s+fixed\s+weekly\s+hours\b/i;
+
+function getGigPenalty(description: string): number {
+  // Spanish required → almost certainly a LATAM-wide post, not Brazil-specific
+  if (SPANISH_REQUIRED_PATTERN.test(description)) return -120;
+  // Gig payment methods → freelance platform, not a real job
+  if (GIG_PAYMENT_PATTERN.test(description)) return -120;
+  // Turing-style "US-based client + contract assignments" pattern
+  if (US_CLIENT_PATTERN.test(description) && CONTRACT_GIG_PATTERN.test(description)) return -60;
+  return 0;
+}
+
 // --- Work modality bonus -----------------------------------------------
 
 const REMOTE_PATTERN = /\b(remoto|remote|100%?\s*remoto?|trabalho\s+remoto|home[\s-]?office)\b/i;
@@ -298,7 +318,8 @@ export function scoreJob(job: StoredJob): ScoredJob | null {
   const modalityBonus = getWorkModalityBonus(job.title, job.description, job.location);
   const seniorityBonus = getSeniorityBonus(job.title, job.description);
   const locationPenalty = getLocationPenalty(job.title, job.description, job.location);
-  const score = frontendScore + backendScore + modalityBonus + seniorityBonus + locationPenalty;
+  const gigPenalty = getGigPenalty(job.description);
+  const score = frontendScore + backendScore + modalityBonus + seniorityBonus + locationPenalty + gigPenalty;
 
   if (score === 0) return null;
 
