@@ -163,7 +163,16 @@ const US_CLIENT_PATTERN = /\b(us[\s-]?based\s+client|u\.s\.[\s-]?based\s+client)
 const CONTRACT_GIG_PATTERN =
   /\bcontract\s+assignments?\s+require\s+fixed\s+weekly\s+hours\b/i;
 
-function getGigPenalty(description: string): number {
+// Known gig/contractor platforms that match developers with US clients — not genuine Brazilian jobs
+const GIG_COMPANY_PATTERN = /\b(turing|toptal|lemon\.io|arc\.dev|andela|deel|remote\.com|gun\.io)\b/i;
+// LATAM-wide postings — not Brazil-specific
+const LATAM_WIDE_PATTERN = /\b(latin\s+america|latam|latinoam[eé]rica)\b/i;
+
+function getGigPenalty(description: string, company: string, title: string): number {
+  // Known gig platforms → penalize heavily
+  if (GIG_COMPANY_PATTERN.test(company)) return -80;
+  // LATAM-wide posting → not targeting Brazil specifically
+  if (LATAM_WIDE_PATTERN.test(title) || LATAM_WIDE_PATTERN.test(description)) return -80;
   // Spanish required → almost certainly a LATAM-wide post, not Brazil-specific
   if (SPANISH_REQUIRED_PATTERN.test(description)) return -120;
   // Gig payment methods → freelance platform, not a real job
@@ -318,7 +327,7 @@ export function scoreJob(job: StoredJob): ScoredJob | null {
   const modalityBonus = getWorkModalityBonus(job.title, job.description, job.location);
   const seniorityBonus = getSeniorityBonus(job.title, job.description);
   const locationPenalty = getLocationPenalty(job.title, job.description, job.location);
-  const gigPenalty = getGigPenalty(job.description);
+  const gigPenalty = getGigPenalty(job.description, job.company, job.title);
   const score = frontendScore + backendScore + modalityBonus + seniorityBonus + locationPenalty + gigPenalty;
 
   if (score === 0) return null;

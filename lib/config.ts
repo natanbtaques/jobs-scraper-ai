@@ -17,19 +17,20 @@ export interface Config {
 
 // PRODUCTION MODE: 6 queries — all targeting Brazil (geoId=106057199) + Remote (f_WT=2)
 // geoId=106057199 = Brazil | f_WT=2 = Remote | f_E=2,3 = Pleno/Senior | f_TPR=r86400 = last 24h
+// AND logic: all terms must appear — PT-BR queries use "desenvolvedor" as anchor for Brazilian postings
 const SEARCH_URLS = [
-  // Brazil remote — Portuguese frontend
-  "https://www.linkedin.com/jobs/search/?keywords=%22desenvolvedor+frontend%22+OR+%22desenvolvedor+React%22+OR+%22desenvolvedor+Next.js%22+OR+%22desenvolvedor+pleno%22&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
-  // Brazil remote — Portuguese backend/fullstack
-  "https://www.linkedin.com/jobs/search/?keywords=%22desenvolvedor+backend%22+OR+%22desenvolvedor+fullstack%22+OR+%22desenvolvedor+Node%22+OR+%22desenvolvedor+de+software%22&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
-  // Brazil remote — Portuguese mobile
-  "https://www.linkedin.com/jobs/search/?keywords=%22desenvolvedor+mobile%22+OR+%22React+Native%22+OR+%22Flutter%22+OR+%22desenvolvedor+pleno%22+mobile&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
-  // Brazil remote — English frontend
-  "https://www.linkedin.com/jobs/search/?keywords=%22frontend+developer%22+OR+%22React+developer%22+OR+%22front-end+engineer%22+OR+%22software+engineer%22+React&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
-  // Brazil remote — English backend/fullstack
-  "https://www.linkedin.com/jobs/search/?keywords=%22backend+developer%22+OR+%22Node.js+developer%22+OR+%22full+stack+developer%22+OR+%22software+engineer%22+Node&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
-  // Brazil remote — TypeScript/JavaScript engineer
-  "https://www.linkedin.com/jobs/search/?keywords=%22TypeScript+developer%22+OR+%22JavaScript+engineer%22+OR+%22engenheiro+de+software%22+OR+%22desenvolvedor+TypeScript%22&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
+  // Fullstack 1 — PT: desenvolvedor AND fullstack AND React AND (Node OR TypeScript)
+  "https://www.linkedin.com/jobs/search/?keywords=desenvolvedor+fullstack+React+%28Node+OR+TypeScript%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
+  // Fullstack 2 — PT broad: desenvolvedor AND fullstack AND (pleno OR senior) — catches non-React stacks
+  "https://www.linkedin.com/jobs/search/?keywords=desenvolvedor+fullstack+%28pleno+OR+senior+OR+s%C3%AAnior%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
+  // Fullstack 3 — EN: fullstack AND React AND (developer OR engineer) AND TypeScript
+  "https://www.linkedin.com/jobs/search/?keywords=fullstack+React+%28developer+OR+engineer%29+TypeScript&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
+  // Fullstack 4 — Hybrid: fullstack AND (desenvolvedor OR developer) AND (React OR TypeScript OR "Next.js")
+  "https://www.linkedin.com/jobs/search/?keywords=fullstack+%28desenvolvedor+OR+developer%29+%28React+OR+TypeScript+OR+%22Next.js%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
+  // Mobile — "React Native" AND (desenvolvedor OR developer OR engineer)
+  "https://www.linkedin.com/jobs/search/?keywords=%22React+Native%22+%28desenvolvedor+OR+developer+OR+engineer%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
+  // Frontend — (frontend OR "front-end") AND React AND (desenvolvedor OR developer OR engineer)
+  "https://www.linkedin.com/jobs/search/?keywords=%28frontend+OR+%22front-end%22%29+React+%28desenvolvedor+OR+developer+OR+engineer%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
 ];
 
 export function getConfig(): Config {

@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cd \"C:\\\\Users\\\\natan\\\\Documents\\\\Dev\\\\ScrapWithAi\\\\jobs-scraper-ai\" && npx tsx --env-file=.env scripts/test-scrape.ts 2>&1)",
+      "Bash(cd \"C:\\\\Users\\\\natan\\\\Documents\\\\Dev\\\\ScrapWithAi\\\\jobs-scraper-ai\" && npx tsx --env-file=.env scripts/test-scrape.ts 2>&1 | grep -E \"\\(Query|→|Score:|Title:|Company:|Keywords:|════|Total|Matched\\)\")",
+      "Bash(cd \"C:\\\\Users\\\\natan\\\\Documents\\\\Dev\\\\ScrapWithAi\\\\jobs-scraper-ai\" && npx tsx --env-file=.env scripts/test-scrape.ts 2>&1 | grep -E \"\\(Query|→|Score:|Title:|Company:|════|Total|Matched\\)\")"
+    ]
+  }
+}
