@@ -49,11 +49,11 @@ async function scrapeOneQuery(
   return items.map((item) => normalizeJob(item, searchUrl));
 }
 
-export async function scrapeAllQueries(config: Config): Promise<StoredJob[]> {
+export async function scrapeAllQueries(urls: string[], config: Config): Promise<StoredJob[]> {
   const client = new ApifyClient({ token: config.apifyToken });
 
   const results = await Promise.allSettled(
-    config.searchUrls.map((url) => scrapeOneQuery(client, url, config))
+    urls.map((url) => scrapeOneQuery(client, url, config))
   );
 
   const allJobs: StoredJob[] = [];
@@ -65,6 +65,6 @@ export async function scrapeAllQueries(config: Config): Promise<StoredJob[]> {
     }
   }
 
-  console.log(`Total scraped: ${allJobs.length} jobs from ${config.searchUrls.length} queries`);
+  console.log(`Total scraped: ${allJobs.length} jobs from ${urls.length} queries`);
   return allJobs;
 }

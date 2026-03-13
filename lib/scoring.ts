@@ -182,6 +182,38 @@ function getGigPenalty(description: string, company: string, title: string): num
   return 0;
 }
 
+// --- Work authorization / visa restriction penalty ----------------------
+// Jobs that require local work authorization (US green card, EU right to work, etc.)
+// are NOT available to Brazilians applying remotely. Penalize them heavily.
+
+// Hard exclusions — explicit work auth requirements
+const WORK_AUTH_HARD_PATTERN =
+  /\b(must\s+be\s+authorized?\s+to\s+work\s+in|authorized?\s+to\s+work\s+in\s+the|right\s+to\s+work\s+in(\s+the)?|eligible\s+to\s+work\s+in(\s+the)?|work\s+authorization\s+required|work\s+permit\s+required|must\s+hold\s+a\s+(valid\s+)?(work\s+)?visa|requires?\s+work\s+authorization|lawfully\s+authorized?\s+to\s+work)\b/i;
+
+// Citizenship / residency requirements
+const CITIZENSHIP_PATTERN =
+  /\b(us\s+citizen(ship)?(\s+required| only)?|u\.s\.\s+citizen(ship)?|permanent\s+resident(s)?\s+(only|required)|citizens?\s+and\s+permanent\s+residents?\s+only|must\s+be\s+a\s+(us|u\.s\.)\s+(citizen|resident|national)|green\s+card\s+required|ead\s+card|security\s+clearance\s+required)\b/i;
+
+// Soft exclusions — no sponsorship (means candidate must already have work auth)
+const NO_SPONSORSHIP_PATTERN =
+  /\b(no\s+visa?\s+sponsor(ship)?|sponsorship\s+(is\s+)?(not\s+(available|offered|provided)|unavailable)|cannot\s+sponsor|we\s+(do\s+not|don'?t|are\s+unable\s+to)\s+sponsor|not\s+able\s+to\s+(provide|offer)\s+sponsor|visa?\s+sponsorship\s+is\s+not)\b/i;
+
+// Must be physically located in a specific country
+const MUST_RESIDE_PATTERN =
+  /\b(must\s+(reside|live|be\s+(based|located|residing))\s+in(\s+the)?\s+(united\s+states|usa?|u\.s\.a?|united\s+kingdom|uk|germany|australia|canada|france|netherlands|ireland)|candidates?\s+must\s+be\s+(based|located)\s+in(\s+the)?\s+(us|uk|eu))\b/i;
+
+function getWorkAuthPenalty(description: string): number {
+  // Hard requirement for local work auth → definitely not available to Brazilians
+  if (WORK_AUTH_HARD_PATTERN.test(description)) return -200;
+  // Requires specific citizenship/residency
+  if (CITIZENSHIP_PATTERN.test(description)) return -200;
+  // Must physically reside in a restricted country
+  if (MUST_RESIDE_PATTERN.test(description)) return -150;
+  // No sponsorship = candidate must already have work auth in that country
+  if (NO_SPONSORSHIP_PATTERN.test(description)) return -100;
+  return 0;
+}
+
 // --- Work modality bonus -----------------------------------------------
 
 const REMOTE_PATTERN = /\b(remoto|remote|100%?\s*remoto?|trabalho\s+remoto|home[\s-]?office)\b/i;
@@ -328,7 +360,8 @@ export function scoreJob(job: StoredJob): ScoredJob | null {
   const seniorityBonus = getSeniorityBonus(job.title, job.description);
   const locationPenalty = getLocationPenalty(job.title, job.description, job.location);
   const gigPenalty = getGigPenalty(job.description, job.company, job.title);
-  const score = frontendScore + backendScore + modalityBonus + seniorityBonus + locationPenalty + gigPenalty;
+  const workAuthPenalty = getWorkAuthPenalty(job.description);
+  const score = frontendScore + backendScore + modalityBonus + seniorityBonus + locationPenalty + gigPenalty + workAuthPenalty;
 
   if (score === 0) return null;
 

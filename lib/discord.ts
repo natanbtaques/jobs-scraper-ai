@@ -22,6 +22,31 @@ function trackColor(track: string): number {
   return COLOR_FULLSTACK;
 }
 
+function countryFlag(location: string): string {
+  const loc = location.toLowerCase();
+  if (/united states|usa|u\.s\.a\.?|new york|san francisco|california|seattle|austin|boston|chicago|miami|los angeles/.test(loc)) return "\u{1f1fa}\u{1f1f8}"; // 🇺🇸
+  if (/united kingdom|uk\b|london|manchester|edinburgh|birmingham/.test(loc)) return "\u{1f1ec}\u{1f1e7}"; // 🇬🇧
+  if (/canada|toronto|vancouver|montreal|calgary/.test(loc)) return "\u{1f1e8}\u{1f1e6}"; // 🇨🇦
+  if (/germany|deutschland|berlin|munich|münchen|hamburg|frankfurt/.test(loc)) return "\u{1f1e9}\u{1f1ea}"; // 🇩🇪
+  if (/netherlands|amsterdam|rotterdam/.test(loc)) return "\u{1f1f3}\u{1f1f1}"; // 🇳🇱
+  if (/france|paris|lyon|marseille/.test(loc)) return "\u{1f1eb}\u{1f1f7}"; // 🇫🇷
+  if (/portugal|lisbon|lisboa|porto/.test(loc)) return "\u{1f1f5}\u{1f1f9}"; // 🇵🇹
+  if (/australia|sydney|melbourne|brisbane/.test(loc)) return "\u{1f1e6}\u{1f1fa}"; // 🇦🇺
+  if (/ireland|dublin/.test(loc)) return "\u{1f1ee}\u{1f1ea}"; // 🇮🇪
+  if (/spain|españa|madrid|barcelona/.test(loc)) return "\u{1f1ea}\u{1f1f8}"; // 🇪🇸
+  if (/sweden|stockholm/.test(loc)) return "\u{1f1f8}\u{1f1ea}"; // 🇸🇪
+  if (/norway|oslo/.test(loc)) return "\u{1f1f3}\u{1f1f4}"; // 🇳🇴
+  if (/denmark|copenhagen/.test(loc)) return "\u{1f1e9}\u{1f1f0}"; // 🇩🇰
+  if (/switzerland|zurich|zürich|geneva/.test(loc)) return "\u{1f1e8}\u{1f1ed}"; // 🇨🇭
+  if (/israel|tel aviv/.test(loc)) return "\u{1f1ee}\u{1f1f1}"; // 🇮🇱
+  if (/singapore/.test(loc)) return "\u{1f1f8}\u{1f1ec}"; // 🇸🇬
+  if (/india|bangalore|mumbai|hyderabad|delhi|chennai/.test(loc)) return "\u{1f1ee}\u{1f1f3}"; // 🇮🇳
+  if (/poland|warsaw|krakow|wroclaw/.test(loc)) return "\u{1f1f5}\u{1f1f1}"; // 🇵🇱
+  if (/romania|bucharest/.test(loc)) return "\u{1f1f7}\u{1f1f4}"; // 🇷🇴
+  if (/ukraine|kyiv|kharkiv/.test(loc)) return "\u{1f1fa}\u{1f1e6}"; // 🇺🇦
+  return "\u{1f30e}"; // 🌎 default
+}
+
 function topKeywords(job: ScoredJob, max: number = 6): string {
   const seen = new Set<string>();
   const labels: string[] = [];
@@ -37,10 +62,10 @@ function topKeywords(job: ScoredJob, max: number = 6): string {
   return labels.join(", ");
 }
 
-function aiAnalyzedEmbed(job: ScoredJob, ai: AIAnalysis): DiscordEmbed {
+function aiAnalyzedEmbed(job: ScoredJob, ai: AIAnalysis, flag: string): DiscordEmbed {
   const fields = [
     { name: "Company", value: job.company || "N/A", inline: true },
-    { name: "Location", value: job.location || "N/A", inline: true },
+    { name: "Location", value: `${flag} ${job.location || "N/A"}`, inline: true },
   ];
 
   if (job.salary && job.salary !== "Not listed") {
@@ -87,10 +112,10 @@ function aiAnalyzedEmbed(job: ScoredJob, ai: AIAnalysis): DiscordEmbed {
   };
 }
 
-function regularEmbed(job: ScoredJob): DiscordEmbed {
+function regularEmbed(job: ScoredJob, flag: string): DiscordEmbed {
   const fields = [
     { name: "Company", value: job.company || "N/A", inline: true },
-    { name: "Location", value: job.location || "N/A", inline: true },
+    { name: "Location", value: `${flag} ${job.location || "N/A"}`, inline: true },
   ];
 
   if (job.salary && job.salary !== "Not listed") {
@@ -153,52 +178,81 @@ async function sendWebhook(
   }
 }
 
-export async function notifyNewJobs(
+const BR_FLAG = "\u{1f1e7}\u{1f1f7}"; // 🇧🇷
+
+function jobFlag(job: ScoredJob, isBrazil: boolean): string {
+  return isBrazil ? BR_FLAG : countryFlag(job.location);
+}
+
+async function sendJobSection(
   webhookUrl: string,
-  scoredJobs: ScoredJob[],
+  jobs: ScoredJob[],
   aiAnalyses: Map<string, AIAnalysis | null>,
+  sectionHeader: string,
+  isBrazil: boolean,
   batchSize: number,
   delayMs: number
 ): Promise<void> {
-  if (scoredJobs.length === 0) return;
+  if (jobs.length === 0) return;
 
-  const frontCount = scoredJobs.filter((j) => j.track === "frontend").length;
-  const backCount = scoredJobs.filter((j) => j.track === "backend").length;
-  const fullCount = scoredJobs.filter((j) => j.track === "fullstack").length;
-
-  const trackBreakdown = [
-    frontCount > 0 ? `${frontCount} \u{1f3a8} Frontend` : "",
-    backCount > 0 ? `${backCount} \u{2699}\u{fe0f} Backend` : "",
-    fullCount > 0 ? `${fullCount} \u{1f3a8}\u{2699}\u{fe0f} Full Stack` : "",
-  ].filter(Boolean).join(" | ");
-
-  const today = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  const header = `**\u{1f4ca} Job Scan Complete \u2014 ${today}**\nShowing top ${scoredJobs.length} matches\n${trackBreakdown}`;
-
-  await sendWebhook(webhookUrl, { content: header });
+  await sendWebhook(webhookUrl, { content: sectionHeader });
   await sleep(delayMs);
 
-  const aiJobs = scoredJobs.filter((j) => aiAnalyses.get(j.id) != null);
+  const aiJobs = jobs.filter((j) => aiAnalyses.get(j.id) != null);
   for (const job of aiJobs) {
     const ai = aiAnalyses.get(job.id)!;
-    await sendWebhook(webhookUrl, { embeds: [aiAnalyzedEmbed(job, ai)] });
+    await sendWebhook(webhookUrl, { embeds: [aiAnalyzedEmbed(job, ai, jobFlag(job, isBrazil))] });
     await sleep(delayMs);
   }
 
-  const remaining = scoredJobs.filter((j) => !aiAnalyses.has(j.id) || aiAnalyses.get(j.id) == null);
+  const remaining = jobs.filter((j) => !aiAnalyses.has(j.id) || aiAnalyses.get(j.id) == null);
   if (remaining.length > 0 && aiJobs.length > 0) {
-    await sendWebhook(webhookUrl, { content: "**--- More matches ---**" });
+    await sendWebhook(webhookUrl, { content: "**\u2014 mais vagas \u2014**" });
     await sleep(delayMs);
   }
 
   for (let i = 0; i < remaining.length; i += batchSize) {
     const batch = remaining.slice(i, i + batchSize);
-    const embeds = batch.map(regularEmbed);
+    const embeds = batch.map((job) => regularEmbed(job, jobFlag(job, isBrazil)));
     await sendWebhook(webhookUrl, { embeds });
 
     if (i + batchSize < remaining.length) {
       await sleep(delayMs);
     }
+  }
+}
+
+export async function notifyNewJobs(
+  webhookUrl: string,
+  brazilJobs: ScoredJob[],
+  abroadJobs: ScoredJob[],
+  aiAnalyses: Map<string, AIAnalysis | null>,
+  batchSize: number,
+  delayMs: number
+): Promise<void> {
+  const total = brazilJobs.length + abroadJobs.length;
+  if (total === 0) return;
+
+  const today = new Date().toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
+  const header = [
+    `**\u{1f4ca} Job Scan \u2014 ${today}**`,
+    brazilJobs.length > 0 ? `\u{1f1e7}\u{1f1f7} ${brazilJobs.length} vagas no Brasil` : "",
+    abroadJobs.length > 0 ? `\u{1f30e} ${abroadJobs.length} vagas no exterior` : "",
+  ].filter(Boolean).join("  |  ");
+
+  await sendWebhook(webhookUrl, { content: header });
+  await sleep(delayMs);
+
+  // Brazil section
+  if (brazilJobs.length > 0) {
+    const brazilHeader = `### \u{1f1e7}\u{1f1f7} Vagas no Brasil (${brazilJobs.length})`;
+    await sendJobSection(webhookUrl, brazilJobs, aiAnalyses, brazilHeader, true, batchSize, delayMs);
+  }
+
+  // Abroad section
+  if (abroadJobs.length > 0) {
+    const abroadHeader = `### \u{1f30e} Vagas no Exterior (${abroadJobs.length})`;
+    await sendJobSection(webhookUrl, abroadJobs, aiAnalyses, abroadHeader, false, batchSize, delayMs);
   }
 }
 

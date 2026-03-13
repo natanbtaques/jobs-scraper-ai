@@ -25,8 +25,13 @@ export async function GET(request: Request): Promise<Response> {
     const existingDb = await loadJobs();
     console.log(`Existing database: ${existingDb.totalJobs} jobs`);
 
-    const scraped = await scrapeAllQueries(cfg);
-    console.log(`Scraped ${scraped.length} total jobs`);
+    // Scrape Brazil and international in parallel
+    const [scrapedBrazil, scrapedIntl] = await Promise.all([
+      scrapeAllQueries(cfg.brazilSearchUrls, cfg),
+      scrapeAllQueries(cfg.internationalSearchUrls, cfg),
+    ]);
+    const scraped = [...scrapedBrazil, ...scrapedIntl];
+    console.log(`Scraped ${scrapedBrazil.length} Brazil + ${scrapedIntl.length} intl = ${scraped.length} total`);
 
     const { merged, newJobs } = mergeJobs(existingDb.jobs, scraped);
     console.log(
@@ -39,17 +44,21 @@ export async function GET(request: Request): Promise<Response> {
       jobs: merged,
     });
 
-    // Score and classify new jobs locally
-    const scoredJobs = scoreJobs(newJobs);
+    // Separate new jobs by origin URL group
+    const brazilUrlSet = new Set(cfg.brazilSearchUrls);
+    const newBrazilJobs = newJobs.filter((j) => brazilUrlSet.has(j.searchQuery));
+    const newIntlJobs = newJobs.filter((j) => !brazilUrlSet.has(j.searchQuery));
+
+    // Score each group and cap at their respective limits
+    const topBrazil = scoreJobs(newBrazilJobs).slice(0, cfg.maxBrazilJobs);
+    const topAbroad = scoreJobs(newIntlJobs).slice(0, cfg.maxAbroadJobs);
+    const top = [...topBrazil, ...topAbroad];
     console.log(
-      `Scored: ${scoredJobs.length} matched out of ${newJobs.length} new jobs`,
+      `Scored: ${topBrazil.length} Brazil + ${topAbroad.length} abroad (${top.length} total)`,
     );
 
-    // Cap at maxDiscordJobs
-    const top = scoredJobs.slice(0, cfg.maxDiscordJobs);
-
-    // AI analysis on top 5
-    const top5 = top.slice(0, 5);
+    // AI analysis on top 5 overall (by score)
+    const top5 = [...top].sort((a, b) => b.score - a.score).slice(0, 5);
     const aiResults = await analyzeTopJobs(top5, cfg);
     const aiMap = new Map<string, AIAnalysis | null>(
       top5.map((j, i) => [j.id, aiResults[i]]),
@@ -58,7 +67,8 @@ export async function GET(request: Request): Promise<Response> {
     if (top.length > 0) {
       await notifyNewJobs(
         cfg.discordWebhookUrl,
-        top,
+        topBrazil,
+        topAbroad,
         aiMap,
         cfg.discordBatchSize,
         cfg.discordDelayMs,
@@ -69,7 +79,8 @@ export async function GET(request: Request): Promise<Response> {
       ok: true,
       scraped: scraped.length,
       new: newJobs.length,
-      matched: scoredJobs.length,
+      notifiedBrazil: topBrazil.length,
+      notifiedAbroad: topAbroad.length,
       notified: top.length,
       aiAnalyzed: aiResults.filter(Boolean).length,
       total: merged.length,

@@ -3,11 +3,15 @@ export interface Config {
   discordWebhookUrl: string;
   blobToken: string;
   cronSecret: string;
-  searchUrls: string[];
+  searchUrls: string[];         // combined (Brazil + international) — used by test script
+  brazilSearchUrls: string[];
+  internationalSearchUrls: string[];
   maxItemsPerQuery: number;
   discordBatchSize: number;
   discordDelayMs: number;
-  maxDiscordJobs: number;
+  maxDiscordJobs: number;       // total = maxBrazilJobs + maxAbroadJobs
+  maxBrazilJobs: number;
+  maxAbroadJobs: number;
   apifyTimeoutSecs: number;
   openRouterApiKey: string;
   aiModel: string;
@@ -15,13 +19,12 @@ export interface Config {
   aiTimeoutMs: number;
 }
 
-// PRODUCTION MODE: 6 queries — all targeting Brazil (geoId=106057199) + Remote (f_WT=2)
+// BRAZIL: 6 queries targeting Brazil (geoId=106057199) + Remote (f_WT=2)
 // geoId=106057199 = Brazil | f_WT=2 = Remote | f_E=2,3 = Pleno/Senior | f_TPR=r86400 = last 24h
-// AND logic: all terms must appear — PT-BR queries use "desenvolvedor" as anchor for Brazilian postings
-const SEARCH_URLS = [
+const BRAZIL_SEARCH_URLS = [
   // Fullstack 1 — PT: desenvolvedor AND fullstack AND React AND (Node OR TypeScript)
   "https://www.linkedin.com/jobs/search/?keywords=desenvolvedor+fullstack+React+%28Node+OR+TypeScript%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
-  // Fullstack 2 — PT broad: desenvolvedor AND fullstack AND (pleno OR senior) — catches non-React stacks
+  // Fullstack 2 — PT broad: desenvolvedor AND fullstack AND (pleno OR senior)
   "https://www.linkedin.com/jobs/search/?keywords=desenvolvedor+fullstack+%28pleno+OR+senior+OR+s%C3%AAnior%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
   // Fullstack 3 — EN: fullstack AND React AND (developer OR engineer) AND TypeScript
   "https://www.linkedin.com/jobs/search/?keywords=fullstack+React+%28developer+OR+engineer%29+TypeScript&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
@@ -31,6 +34,16 @@ const SEARCH_URLS = [
   "https://www.linkedin.com/jobs/search/?keywords=%22React+Native%22+%28desenvolvedor+OR+developer+OR+engineer%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
   // Frontend — (frontend OR "front-end") AND React AND (desenvolvedor OR developer OR engineer)
   "https://www.linkedin.com/jobs/search/?keywords=%28frontend+OR+%22front-end%22%29+React+%28desenvolvedor+OR+developer+OR+engineer%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
+];
+
+// INTERNATIONAL: 3 queries worldwide (no geoId) + Remote (f_WT=2) — for foreign positions
+const INTERNATIONAL_SEARCH_URLS = [
+  // Intl Fullstack — React TypeScript fullstack worldwide remote
+  "https://www.linkedin.com/jobs/search/?keywords=fullstack+React+TypeScript+%28developer+OR+engineer%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&sortBy=DD",
+  // Intl React Native — worldwide remote
+  "https://www.linkedin.com/jobs/search/?keywords=%22React+Native%22+%28developer+OR+engineer%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&sortBy=DD",
+  // Intl Frontend — React TypeScript frontend worldwide remote
+  "https://www.linkedin.com/jobs/search/?keywords=%28frontend+OR+%22front-end%22%29+React+TypeScript+%28developer+OR+engineer%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&sortBy=DD",
 ];
 
 export function getConfig(): Config {
@@ -51,11 +64,15 @@ export function getConfig(): Config {
     discordWebhookUrl,
     blobToken,
     cronSecret,
-    searchUrls: SEARCH_URLS,
-    maxItemsPerQuery: 40, // 40 jobs per query × 6 queries = up to 240 total
+    brazilSearchUrls: BRAZIL_SEARCH_URLS,
+    internationalSearchUrls: INTERNATIONAL_SEARCH_URLS,
+    searchUrls: [...BRAZIL_SEARCH_URLS, ...INTERNATIONAL_SEARCH_URLS], // combined for test script
+    maxItemsPerQuery: 40, // 40 jobs per query × 9 queries = up to 360 total
     discordBatchSize: 5,
     discordDelayMs: 1500,
-    maxDiscordJobs: 20, // top 20 scored jobs sent to Discord
+    maxDiscordJobs: 30,   // top 30 total (15 Brazil + 15 abroad)
+    maxBrazilJobs: 15,
+    maxAbroadJobs: 15,
     apifyTimeoutSecs: 240,
     openRouterApiKey,
     aiModel: "google/gemini-2.0-flash-001",
