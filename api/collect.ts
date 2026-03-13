@@ -69,7 +69,7 @@ export async function POST(request: Request): Promise<Response> {
     if (top.length > 0) {
       // No AI analysis to stay within 10s Vercel free limit
       const emptyAiMap = new Map<string, null>();
-      await notifyNewJobs(cfg.discordWebhookUrl, top, emptyAiMap, 10, 200);
+      await notifyNewJobs(cfg.discordWebhookUrl, top, [], emptyAiMap, 10, 200);
     }
 
     return Response.json({
