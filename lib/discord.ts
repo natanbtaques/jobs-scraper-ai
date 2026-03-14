@@ -24,7 +24,8 @@ function trackColor(track: string): number {
 
 function countryFlag(location: string): string {
   const loc = location.toLowerCase();
-  if (/united states|usa|u\.s\.a\.?|new york|san francisco|california|seattle|austin|boston|chicago|miami|los angeles/.test(loc)) return "\u{1f1fa}\u{1f1f8}"; // 🇺🇸
+  if (/brazil|brasil|são paulo|sao paulo|rio de janeiro|curitiba|belo horizonte|brasília|brasilia/.test(loc)) return "\u{1f1e7}\u{1f1f7}"; // 🇧🇷
+  if (/united states|usa|u\.s\.a\.?|new york|san francisco|california|seattle|austin|boston|chicago|miami|los angeles|texas/.test(loc)) return "\u{1f1fa}\u{1f1f8}"; // 🇺🇸
   if (/united kingdom|uk\b|london|manchester|edinburgh|birmingham/.test(loc)) return "\u{1f1ec}\u{1f1e7}"; // 🇬🇧
   if (/canada|toronto|vancouver|montreal|calgary/.test(loc)) return "\u{1f1e8}\u{1f1e6}"; // 🇨🇦
   if (/germany|deutschland|berlin|munich|münchen|hamburg|frankfurt/.test(loc)) return "\u{1f1e9}\u{1f1ea}"; // 🇩🇪
@@ -178,18 +179,11 @@ async function sendWebhook(
   }
 }
 
-const BR_FLAG = "\u{1f1e7}\u{1f1f7}"; // 🇧🇷
-
-function jobFlag(job: ScoredJob, isBrazil: boolean): string {
-  return isBrazil ? BR_FLAG : countryFlag(job.location);
-}
-
 async function sendJobSection(
   webhookUrl: string,
   jobs: ScoredJob[],
   aiAnalyses: Map<string, AIAnalysis | null>,
   sectionHeader: string,
-  isBrazil: boolean,
   batchSize: number,
   delayMs: number
 ): Promise<void> {
@@ -201,7 +195,7 @@ async function sendJobSection(
   const aiJobs = jobs.filter((j) => aiAnalyses.get(j.id) != null);
   for (const job of aiJobs) {
     const ai = aiAnalyses.get(job.id)!;
-    await sendWebhook(webhookUrl, { embeds: [aiAnalyzedEmbed(job, ai, jobFlag(job, isBrazil))] });
+    await sendWebhook(webhookUrl, { embeds: [aiAnalyzedEmbed(job, ai, countryFlag(job.location))] });
     await sleep(delayMs);
   }
 
@@ -213,7 +207,7 @@ async function sendJobSection(
 
   for (let i = 0; i < remaining.length; i += batchSize) {
     const batch = remaining.slice(i, i + batchSize);
-    const embeds = batch.map((job) => regularEmbed(job, jobFlag(job, isBrazil)));
+    const embeds = batch.map((job) => regularEmbed(job, countryFlag(job.location)));
     await sendWebhook(webhookUrl, { embeds });
 
     if (i + batchSize < remaining.length) {
@@ -236,8 +230,8 @@ export async function notifyNewJobs(
   const today = new Date().toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
   const header = [
     `**\u{1f4ca} Job Scan \u2014 ${today}**`,
-    brazilJobs.length > 0 ? `\u{1f1e7}\u{1f1f7} ${brazilJobs.length} vagas no Brasil` : "",
-    abroadJobs.length > 0 ? `\u{1f30e} ${abroadJobs.length} vagas no exterior` : "",
+    brazilJobs.length > 0 ? `\u{1f1e7}\u{1f1f7} vagas no Brasil ${brazilJobs.length}` : "",
+    abroadJobs.length > 0 ? `\u{1f1fa}\u{1f1f8} Vagas nos EUA ${abroadJobs.length}` : "",
   ].filter(Boolean).join("  |  ");
 
   await sendWebhook(webhookUrl, { content: header });
@@ -246,13 +240,13 @@ export async function notifyNewJobs(
   // Brazil section
   if (brazilJobs.length > 0) {
     const brazilHeader = `### \u{1f1e7}\u{1f1f7} Vagas no Brasil (${brazilJobs.length})`;
-    await sendJobSection(webhookUrl, brazilJobs, aiAnalyses, brazilHeader, true, batchSize, delayMs);
+    await sendJobSection(webhookUrl, brazilJobs, aiAnalyses, brazilHeader, batchSize, delayMs);
   }
 
   // Abroad section
   if (abroadJobs.length > 0) {
-    const abroadHeader = `### \u{1f30e} Vagas no Exterior (${abroadJobs.length})`;
-    await sendJobSection(webhookUrl, abroadJobs, aiAnalyses, abroadHeader, false, batchSize, delayMs);
+    const abroadHeader = `### \u{1f1fa}\u{1f1f8} Vagas nos EUA (${abroadJobs.length})`;
+    await sendJobSection(webhookUrl, abroadJobs, aiAnalyses, abroadHeader, batchSize, delayMs);
   }
 }
 

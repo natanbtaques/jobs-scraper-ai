@@ -44,14 +44,17 @@ export async function GET(request: Request): Promise<Response> {
       jobs: merged,
     });
 
-    // Separate new jobs by origin URL group
-    const brazilUrlSet = new Set(cfg.brazilSearchUrls);
-    const newBrazilJobs = newJobs.filter((j) => brazilUrlSet.has(j.searchQuery));
-    const newIntlJobs = newJobs.filter((j) => !brazilUrlSet.has(j.searchQuery));
+    // Separate new jobs by actual location
+    function isBrazilLocation(location: string): boolean {
+      const loc = (location || "").toLowerCase();
+      return /brazil|brasil|são paulo|sao paulo|rio de janeiro|curitiba|belo horizonte|brasília|brasilia/.test(loc);
+    }
+    const newBrazilJobs = newJobs.filter((j) => isBrazilLocation(j.location));
+    const newIntlJobs = newJobs.filter((j) => !isBrazilLocation(j.location));
 
-    // Score each group and cap at their respective limits
-    const topBrazil = scoreJobs(newBrazilJobs).slice(0, cfg.maxBrazilJobs);
-    const topAbroad = scoreJobs(newIntlJobs).slice(0, cfg.maxAbroadJobs);
+    // Score each group with market-specific seniority and cap at their respective limits
+    const topBrazil = scoreJobs(newBrazilJobs, "brazil").slice(0, cfg.maxBrazilJobs);
+    const topAbroad = scoreJobs(newIntlJobs, "intl").slice(0, cfg.maxAbroadJobs);
     const top = [...topBrazil, ...topAbroad];
     console.log(
       `Scored: ${topBrazil.length} Brazil + ${topAbroad.length} abroad (${top.length} total)`,

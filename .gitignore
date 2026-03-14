@@ -6,5 +6,5 @@ dist/
 .env*.local
 *.tsbuildinfo
 
-.vercel
-.env*.local
+# Claude Code personal config
+.claude/

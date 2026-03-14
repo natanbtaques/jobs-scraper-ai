@@ -73,24 +73,36 @@ async function main() {
 
   console.log(`\n📦 Total scraped: ${allJobs.length} jobs`);
 
-  const scored = scoreJobs(allJobs);
-  console.log(`✅ Matched by scoring: ${scored.length} jobs\n`);
+  // Split by actual location (same logic as api/scrape.ts)
+  function isBrazilLocation(location: string): boolean {
+    const loc = (location || "").toLowerCase();
+    return /brazil|brasil|são paulo|sao paulo|rio de janeiro|curitiba|belo horizonte|brasília|brasilia/.test(loc);
+  }
+  const brazilJobs = allJobs.filter((j) => isBrazilLocation(j.location));
+  const intlJobs = allJobs.filter((j) => !isBrazilLocation(j.location));
 
-  if (scored.length === 0) {
-    console.log("No jobs matched the scoring criteria.");
-    return;
+  const scoredBrazil = scoreJobs(brazilJobs, "brazil");
+  const scoredIntl = scoreJobs(intlJobs, "intl");
+  console.log(`✅ Brasil: ${scoredBrazil.length} vagas | EUA/Exterior: ${scoredIntl.length} vagas\n`);
+
+  function printSection(label: string, jobs: ReturnType<typeof scoreJobs>) {
+    if (jobs.length === 0) return;
+    console.log("\n" + "═".repeat(80));
+    console.log(label);
+    console.log("═".repeat(80));
+    for (const job of jobs) {
+      const track = job.track === "fullstack" ? "🎨⚙️  fullstack" : job.track === "frontend" ? "🎨  frontend" : "⚙️   backend";
+      console.log(`\nScore: ${job.score} | ${track}`);
+      console.log(`Title:    ${job.title}`);
+      console.log(`Company:  ${job.company}`);
+      console.log(`Location: ${job.location}`);
+      console.log(`Keywords: ${job.matchedKeywords.sort((a, b) => b.weight - a.weight).slice(0, 6).map(k => k.keyword).join(", ")}`);
+      if (job.url) console.log(`URL:      ${job.url}`);
+    }
   }
 
-  console.log("═".repeat(80));
-  for (const job of scored) {
-    const track = job.track === "fullstack" ? "🎨⚙️  fullstack" : job.track === "frontend" ? "🎨  frontend" : "⚙️   backend";
-    console.log(`\nScore: ${job.score} | ${track}`);
-    console.log(`Title:    ${job.title}`);
-    console.log(`Company:  ${job.company}`);
-    console.log(`Location: ${job.location}`);
-    console.log(`Keywords: ${job.matchedKeywords.sort((a, b) => b.weight - a.weight).slice(0, 6).map(k => k.keyword).join(", ")}`);
-    if (job.url) console.log(`URL:      ${job.url}`);
-  }
+  printSection("🇧🇷 VAGAS NO BRASIL (ordenadas por Pleno)", scoredBrazil);
+  printSection("🇺🇸 VAGAS NOS EUA (ordenadas por Jr/Entry-level)", scoredIntl);
   console.log("\n" + "═".repeat(80));
 }
 

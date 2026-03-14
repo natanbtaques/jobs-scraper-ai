@@ -255,15 +255,23 @@ function getLocationPenalty(title: string, description: string, location: string
 // --- Seniority bonus ---------------------------------------------------
 
 const PLENO_PATTERN = /\bpleno\b/i;
-const JUNIOR_PATTERN = /\b(j[úu]nior|jr\.?)\b/i;
+const JUNIOR_PATTERN = /\b(j[úu]nior|jr\.?|entry[\s-]?level|associate)\b/i;
 const SENIOR_PATTERN = /\bs[êe]nior\b/i;
 
-function getSeniorityBonus(title: string, description: string): number {
+function getSeniorityBonus(title: string, description: string, market: "brazil" | "intl"): number {
   const text = `${title} ${description}`;
-  if (PLENO_PATTERN.test(text)) return 60;
-  if (JUNIOR_PATTERN.test(text)) return 5;
-  if (SENIOR_PATTERN.test(text)) return 0;
-  return 0; // no seniority info → neutral
+  if (market === "brazil") {
+    if (PLENO_PATTERN.test(text)) return 60;
+    if (SENIOR_PATTERN.test(text)) return 0;
+    if (JUNIOR_PATTERN.test(text)) return 5;
+    return 0;
+  } else {
+    // intl: favor jr/entry-level, penalize senior
+    if (JUNIOR_PATTERN.test(text)) return 60;
+    if (PLENO_PATTERN.test(text)) return 5;
+    if (SENIOR_PATTERN.test(text)) return -30;
+    return 0;
+  }
 }
 
 // --- "React" disambiguation (avoid non-programming uses) ----------------
@@ -304,7 +312,7 @@ function matchKeywords(
   return matches;
 }
 
-export function scoreJob(job: StoredJob): ScoredJob | null {
+export function scoreJob(job: StoredJob, market: "brazil" | "intl" = "brazil"): ScoredJob | null {
   const titleLower = job.title.toLowerCase();
   const descLower = job.description.toLowerCase();
   const fullText = `${titleLower} ${descLower}`;
@@ -357,7 +365,7 @@ export function scoreJob(job: StoredJob): ScoredJob | null {
     .filter((m) => m.track === "backend")
     .reduce((sum, m) => sum + m.weight, 0);
   const modalityBonus = getWorkModalityBonus(job.title, job.description, job.location);
-  const seniorityBonus = getSeniorityBonus(job.title, job.description);
+  const seniorityBonus = getSeniorityBonus(job.title, job.description, market);
   const locationPenalty = getLocationPenalty(job.title, job.description, job.location);
   const gigPenalty = getGigPenalty(job.description, job.company, job.title);
   const workAuthPenalty = getWorkAuthPenalty(job.description);
@@ -380,10 +388,10 @@ export function scoreJob(job: StoredJob): ScoredJob | null {
   };
 }
 
-export function scoreJobs(jobs: StoredJob[]): ScoredJob[] {
+export function scoreJobs(jobs: StoredJob[], market: "brazil" | "intl" = "brazil"): ScoredJob[] {
   const scored: ScoredJob[] = [];
   for (const job of jobs) {
-    const result = scoreJob(job);
+    const result = scoreJob(job, market);
     if (result) scored.push(result);
   }
   scored.sort((a, b) => b.score - a.score);
