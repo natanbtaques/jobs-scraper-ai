@@ -1,8 +1,9 @@
 import { getConfig } from "../lib/config.js";
 import { loadJobs, saveJobs, mergeJobs } from "../lib/storage.js";
 import { scoreJobs } from "../lib/scoring.js";
+import { analyzeTopJobs } from "../lib/ai.js";
 import { notifyNewJobs, notifyError } from "../lib/discord.js";
-import type { StoredJob } from "../lib/types.js";
+import type { StoredJob, AIAnalysis } from "../lib/types.js";
 
 export const config = { maxDuration: 60 };
 
@@ -27,6 +28,11 @@ function normalizeJob(raw: any, datasetId: string): StoredJob {
   };
 }
 
+function isBrazilLocation(location: string): boolean {
+  const loc = (location || "").toLowerCase();
+  return /brazil|brasil|são paulo|sao paulo|rio de janeiro|curitiba|belo horizonte|brasília|brasilia/.test(loc);
+}
+
 export async function POST(request: Request): Promise<Response> {
   const cfg = getConfig();
 
@@ -34,7 +40,6 @@ export async function POST(request: Request): Promise<Response> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const body = await request.json() as any;
 
-    // Apify webhook payload: resource has the run info
     const status = body.resource?.status;
     const datasetId = body.resource?.defaultDatasetId;
 
@@ -42,7 +47,6 @@ export async function POST(request: Request): Promise<Response> {
       return Response.json({ ok: false, reason: `Skipped: status=${status}` });
     }
 
-    // Fetch scraped items directly from Apify dataset API
     const apifyUrl = `https://api.apify.com/v2/datasets/${datasetId}/items?token=${cfg.apifyToken}`;
     const res = await fetch(apifyUrl);
     if (!res.ok) throw new Error(`Failed to fetch dataset: ${res.status}`);
@@ -62,22 +66,41 @@ export async function POST(request: Request): Promise<Response> {
       jobs: merged,
     });
 
-    const scoredJobs = scoreJobs(newJobs);
-    const top = scoredJobs.slice(0, cfg.maxDiscordJobs);
-    console.log(`Matched: ${scoredJobs.length}, Notifying: ${top.length}`);
+    // Split by location and score with market-specific seniority
+    const newBrazilJobs = newJobs.filter((j) => isBrazilLocation(j.location));
+    const newIntlJobs = newJobs.filter((j) => !isBrazilLocation(j.location));
+
+    const topBrazil = scoreJobs(newBrazilJobs, "brazil").slice(0, cfg.maxBrazilJobs);
+    const topAbroad = scoreJobs(newIntlJobs, "intl").slice(0, cfg.maxAbroadJobs);
+    const top = [...topBrazil, ...topAbroad];
+    console.log(`Scored: ${topBrazil.length} Brazil + ${topAbroad.length} abroad (${top.length} total)`);
+
+    // AI analysis on top 5 overall
+    const top5 = [...top].sort((a, b) => b.score - a.score).slice(0, 5);
+    const aiResults = await analyzeTopJobs(top5, cfg);
+    const aiMap = new Map<string, AIAnalysis | null>(
+      top5.map((j, i) => [j.id, aiResults[i]])
+    );
 
     if (top.length > 0) {
-      // No AI analysis to stay within 10s Vercel free limit
-      const emptyAiMap = new Map<string, null>();
-      await notifyNewJobs(cfg.discordWebhookUrl, top, [], emptyAiMap, 10, 200);
+      await notifyNewJobs(
+        cfg.discordWebhookUrl,
+        topBrazil,
+        topAbroad,
+        aiMap,
+        cfg.discordBatchSize,
+        cfg.discordDelayMs,
+      );
     }
 
     return Response.json({
       ok: true,
       scraped: scraped.length,
       new: newJobs.length,
-      matched: scoredJobs.length,
+      notifiedBrazil: topBrazil.length,
+      notifiedAbroad: topAbroad.length,
       notified: top.length,
+      aiAnalyzed: aiResults.filter(Boolean).length,
       total: merged.length,
     });
   } catch (err) {

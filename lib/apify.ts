@@ -49,6 +49,24 @@ async function scrapeOneQuery(
   return items.map((item) => normalizeJob(item, searchUrl));
 }
 
+export async function startAllQueriesAsync(
+  urls: string[],
+  config: Config,
+  webhookUrl: string
+): Promise<string> {
+  const client = new ApifyClient({ token: config.apifyToken });
+  const run = await client.actor(ACTOR_ID).start(
+    { urls, count: config.maxItemsPerQuery },
+    {
+      webhooks: [
+        { eventTypes: ["ACTOR.RUN.SUCCEEDED"], requestUrl: webhookUrl },
+      ],
+    }
+  );
+  console.log(`Started Apify run: ${run.id}, webhook: ${webhookUrl}`);
+  return run.id;
+}
+
 export async function scrapeAllQueries(urls: string[], config: Config): Promise<StoredJob[]> {
   const client = new ApifyClient({ token: config.apifyToken });
 
