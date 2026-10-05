@@ -7,6 +7,7 @@ export interface Config {
   brazilSearchUrls: string[];
   internationalSearchUrls: string[];
   maxItemsPerQuery: number;
+  apifyMaxChargePerRunUsd: number;
   discordBatchSize: number;
   discordDelayMs: number;
   maxDiscordJobs: number;       // total = maxBrazilJobs + maxAbroadJobs
@@ -19,31 +20,28 @@ export interface Config {
   aiTimeoutMs: number;
 }
 
-// BRAZIL: 6 queries targeting Brazil (geoId=106057199) + Remote (f_WT=2)
-// geoId=106057199 = Brazil | f_WT=2 = Remote | f_E=2,3 = Pleno/Senior | f_TPR=r86400 = last 24h
+// BRAZIL: 4 queries targeting Brazil (geoId=106057199) + Remote (f_WT=2)
+// geoId=106057199 = Brazil | f_WT=2 = Remote | f_E=2,3 = Entry/Associate | f_TPR=r86400 = last 24h
+// The Apify actor converts these filters into AI-search text, so f_E is a hint, not a hard filter.
 const BRAZIL_SEARCH_URLS = [
-  // Fullstack 1 — PT: desenvolvedor AND fullstack AND React AND (Node OR TypeScript)
-  "https://www.linkedin.com/jobs/search/?keywords=desenvolvedor+AND+fullstack+AND+React+AND+%28Node+OR+TypeScript%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
-  // Fullstack 2 — PT broad: desenvolvedor AND fullstack AND (pleno OR senior)
-  "https://www.linkedin.com/jobs/search/?keywords=desenvolvedor+AND+fullstack+AND+%28pleno+OR+senior+OR+s%C3%AAnior%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
-  // Fullstack 3 — EN: fullstack AND React AND (developer OR engineer) AND TypeScript
-  "https://www.linkedin.com/jobs/search/?keywords=fullstack+AND+React+AND+%28developer+OR+engineer%29+AND+TypeScript&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
-  // Fullstack 4 — Hybrid: fullstack AND (desenvolvedor OR developer) AND (React OR TypeScript OR "Next.js")
-  "https://www.linkedin.com/jobs/search/?keywords=fullstack+AND+%28desenvolvedor+OR+developer%29+AND+%28React+OR+TypeScript+OR+%22Next.js%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
-  // Mobile — "React Native" AND (desenvolvedor OR developer OR engineer)
-  "https://www.linkedin.com/jobs/search/?keywords=%22React+Native%22+AND+%28desenvolvedor+OR+developer+OR+engineer%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
-  // Frontend — (frontend OR "front-end") AND React AND (desenvolvedor OR developer OR engineer)
-  "https://www.linkedin.com/jobs/search/?keywords=%28frontend+OR+%22front-end%22%29+AND+React+AND+%28desenvolvedor+OR+developer+OR+engineer%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
+  // Fullstack PT broad: ("desenvolvedor" OR "programador" OR "engenheiro") AND "fullstack" AND ("pleno" OR "senior" OR "sênior")
+  "https://www.linkedin.com/jobs/search/?keywords=%28%22desenvolvedor%22+OR+%22programador%22+OR+%22engenheiro%22%29+AND+%22fullstack%22+AND+%28%22pleno%22+OR+%22senior%22+OR+%22s%C3%AAnior%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
+  // Fullstack Hybrid: "fullstack" AND ("desenvolvedor" OR "programador" OR "engenheiro" OR "developer" OR "engineer") AND ("React" OR "TypeScript" OR "Next.js")
+  "https://www.linkedin.com/jobs/search/?keywords=%22fullstack%22+AND+%28%22desenvolvedor%22+OR+%22programador%22+OR+%22engenheiro%22+OR+%22developer%22+OR+%22engineer%22%29+AND+%28%22React%22+OR+%22TypeScript%22+OR+%22Next.js%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
+  // Mobile — "React Native" AND ("desenvolvedor" OR "programador" OR "engenheiro" OR "developer" OR "engineer")
+  "https://www.linkedin.com/jobs/search/?keywords=%22React+Native%22+AND+%28%22desenvolvedor%22+OR+%22programador%22+OR+%22engenheiro%22+OR+%22developer%22+OR+%22engineer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
+  // Frontend — ("frontend" OR "front-end") AND "React" AND ("desenvolvedor" OR "programador" OR "engenheiro" OR "developer" OR "engineer")
+  "https://www.linkedin.com/jobs/search/?keywords=%28%22frontend%22+OR+%22front-end%22%29+AND+%22React%22+AND+%28%22desenvolvedor%22+OR+%22programador%22+OR+%22engenheiro%22+OR+%22developer%22+OR+%22engineer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
 ];
 
 // INTERNATIONAL: 3 queries worldwide (no geoId) + Remote (f_WT=2) — for foreign positions
 const INTERNATIONAL_SEARCH_URLS = [
-  // Intl Fullstack — fullstack AND React AND TypeScript AND (developer OR engineer)
-  "https://www.linkedin.com/jobs/search/?keywords=fullstack+AND+React+AND+TypeScript+AND+%28developer+OR+engineer%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&sortBy=DD",
-  // Intl React Native — "React Native" AND (developer OR engineer)
-  "https://www.linkedin.com/jobs/search/?keywords=%22React+Native%22+AND+%28developer+OR+engineer%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&sortBy=DD",
-  // Intl Frontend — (frontend OR "front-end") AND React AND TypeScript AND (developer OR engineer)
-  "https://www.linkedin.com/jobs/search/?keywords=%28frontend+OR+%22front-end%22%29+AND+React+AND+TypeScript+AND+%28developer+OR+engineer%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&sortBy=DD",
+  // Intl Fullstack — "fullstack" AND "React" AND "TypeScript" AND ("developer" OR "engineer" OR "programmer")
+  "https://www.linkedin.com/jobs/search/?keywords=%22fullstack%22+AND+%22React%22+AND+%22TypeScript%22+AND+%28%22developer%22+OR+%22engineer%22+OR+%22programmer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&sortBy=DD",
+  // Intl React Native — "React Native" AND ("developer" OR "engineer" OR "programmer")
+  "https://www.linkedin.com/jobs/search/?keywords=%22React+Native%22+AND+%28%22developer%22+OR+%22engineer%22+OR+%22programmer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&sortBy=DD",
+  // Intl Frontend — ("frontend" OR "front-end") AND "React" AND "TypeScript" AND ("developer" OR "engineer" OR "programmer")
+  "https://www.linkedin.com/jobs/search/?keywords=%28%22frontend%22+OR+%22front-end%22%29+AND+%22React%22+AND+%22TypeScript%22+AND+%28%22developer%22+OR+%22engineer%22+OR+%22programmer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&sortBy=DD",
 ];
 
 export function getConfig(): Config {
@@ -67,12 +65,14 @@ export function getConfig(): Config {
     brazilSearchUrls: BRAZIL_SEARCH_URLS,
     internationalSearchUrls: INTERNATIONAL_SEARCH_URLS,
     searchUrls: [...BRAZIL_SEARCH_URLS, ...INTERNATIONAL_SEARCH_URLS], // combined for test script
-    maxItemsPerQuery: 40, // 40 jobs per query × 9 queries = up to 360 total
+    // Apify free plan: $5/month at $0.002 per item → 10 × 7 queries = 70 items/day ≈ $4.34/month
+    maxItemsPerQuery: 10,
+    apifyMaxChargePerRunUsd: 0.15,
     discordBatchSize: 5,
     discordDelayMs: 1500,
-    maxDiscordJobs: 30,   // top 30 total (15 Brazil + 15 abroad)
-    maxBrazilJobs: 15,
-    maxAbroadJobs: 15,
+    maxDiscordJobs: 40,   // top 40 total (20 Brazil + 20 abroad)
+    maxBrazilJobs: 20,
+    maxAbroadJobs: 20,
     apifyTimeoutSecs: 240,
     openRouterApiKey,
     aiModel: "google/gemini-2.0-flash-001",

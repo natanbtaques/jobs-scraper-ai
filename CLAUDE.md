@@ -1,0 +1,205 @@
+# CLAUDE.md — jobs-scraper-ai
+
+## 1. Project Snapshot
+
+| Field | Value |
+|---|---|
+| Name | natan-jobs-automation |
+| Type | Serverless automation (Vercel + Node.js) |
+| Stack | TypeScript · Vercel Functions · Apify · Vercel Blob · OpenRouter (Gemini) · Discord Webhooks |
+| Node | ES2022, `"type": "module"` |
+| Key libs | `apify-client`, `@vercel/blob` |
+| Deploy | Vercel (serverless functions in `api/`) |
+
+---
+
+## 2. Architecture
+
+### Folder structure
+
+```
+api/          # Vercel serverless HTTP endpoints
+  jobs.ts     # GET /api/jobs — query stored jobs
+  scrape.ts   # GET /api/scrape — trigger async Apify run
+  collect.ts  # POST /api/collect — Apify webhook receiver; main processing
+
+lib/          # Business logic, no HTTP concerns
+  types.ts    # All TypeScript interfaces and union types
+  config.ts   # Environment variable validation + LinkedIn search URLs + all tunables
+  apify.ts    # Apify client wrapper (normalize, scrape, start async)
+  storage.ts  # Vercel Blob read/write + job deduplication/merge
+  scoring.ts  # Keyword scoring engine + all penalty/bonus functions
+  ai.ts       # OpenRouter (Gemini) analysis for top jobs
+  discord.ts  # Embed builders + webhook sender + rate-limit handling
+
+scripts/
+  test-scrape.ts  # Local CLI test — no Discord, no Blob, prints to stdout
+```
+
+### Entry/bootstrap flow
+
+```
+[Cron] GET /api/scrape
+  → lib/apify.ts startAllQueriesAsync()   # fires all queries, registers webhook
+  → returns immediately (~2 s)
+
+[Apify completes] POST /api/collect
+  → fetch dataset from Apify API
+  → lib/apify.ts normalizeJob()           # raw → StoredJob
+  → lib/storage.ts loadJobs() / mergeJobs() / saveJobs()
+  → split new jobs: Brazil vs International (by location string)
+  → lib/scoring.ts scoreJobs(brazilJobs, "brazil")
+  → lib/scoring.ts scoreJobs(abroadJobs, "international")
+  → top 15 each market
+  → lib/ai.ts analyzeTopJobs()            # top 5 overall → AI embeds
+  → lib/discord.ts notifyNewJobs()        # posts to Discord channel
+```
+
+### No path aliases — plain relative imports (`../lib/...`).
+
+---
+
+## 3. Existing Patterns
+
+### TypeScript
+- **Strict mode** enforced (`"strict": true` in tsconfig)
+- No `any`, no `ts-ignore`
+- All domain types live in `lib/types.ts`
+- `getConfig()` validates env vars at runtime and returns a typed `Config` object — never read `process.env` directly in business logic
+
+### Error handling
+- All API handlers wrap logic in `try/catch`
+- On failure: `lib/discord.ts notifyError()` posts a red embed to Discord
+- `Promise.allSettled` used everywhere concurrent work can partially fail (scraping, AI analysis)
+
+### State / storage
+- No in-memory state — fully stateless serverless
+- Persistent state lives in Vercel Blob (`jobs.json`)
+- `mergeJobs()` owns all deduplication logic (by ID, then by title+company)
+- Max 1000 jobs kept in storage; sorted by `scrapedAt` descending
+
+### Scoring
+- All weights, penalties, and bonuses are constants defined at the top of `lib/scoring.ts`
+- `scoreJob()` returns `null` for jobs with score ≤ 0 (filtered out upstream)
+- Market parameter (`"brazil"` | `"international"`) controls seniority bonus direction
+- No global mutable state in scoring — pure functions
+
+### Logging
+- `console.log` / `console.error` only — no logging library
+
+---
+
+## 4. Quality Gates
+
+| Gate | Command | Notes |
+|---|---|---|
+| Type-check | `npm run build` (= `tsc --noEmit`) | Covers `api/` and `lib/` only |
+| Local test | `npx tsx --env-file=.env scripts/test-scrape.ts` | CLI flags: `--query <0-8>`, `--limit <n>` |
+
+**No ESLint, Prettier, or CI pipeline configured.** Do not add them unless explicitly asked.
+
+---
+
+## 5. Clean Architecture Rules
+
+- **`api/`** handles HTTP only: parse request, call `lib/`, return response. No business logic.
+- **`lib/`** has no HTTP imports — pure TypeScript modules.
+- **`lib/config.ts`** is the single source of truth for all tunables (limits, delays, URL lists, model names).
+- **`lib/scoring.ts`** is pure logic — no I/O, no external calls.
+- **`lib/apify.ts`** owns all Apify interaction — no raw `apify-client` calls outside this file.
+- **`lib/storage.ts`** owns all Blob interaction — no raw `@vercel/blob` calls outside this file.
+- **`lib/discord.ts`** owns all Discord interaction — embed builders and webhook sending.
+
+---
+
+## 6. Business Rules
+
+### Search strategy
+- **4 Brazil queries**: LinkedIn geoId for Brazil + Remote — Fullstack (PT broad, hybrid), React Native, Frontend
+- **3 International queries**: Worldwide + Remote — Fullstack, React Native, Frontend
+- `maxItemsPerQuery`: 10, sent to the actor as `limitPerSource` (70 items/day)
+- Apify free plan: $5/month, actor charges $0.002/item → `apifyMaxChargePerRunUsd` 0.15 caps each run
+- Production is triggered by an **Apify Schedule → Actor Task** (daily 08:00 UTC), not `/api/scrape`. The task stores its own input: changes to search URLs in `lib/config.ts` must be mirrored in the task input on Apify
+- The actor's `autoConvertToAiSearch` turns URL filters (`f_E`, `f_WT`) into AI-search text — treat them as hints, not hard filters
+
+### Scoring philosophy
+- Keywords have tiered weights: `TIER_MAIN` (20/10) > `TIER1` (10/5) > `TIER2` (6/3) > `TIER3` (3/1); first value = title match, second = description match
+- "React" is disambiguated — requires programming context keywords to score
+- **Market-specific seniority**:
+  - Brazil: Pleno/Mid-level +60, Junior +5, Senior 0
+  - International: Junior/Entry +60, Pleno +5, Senior -30
+- **Gig platform penalty** (−80): Turing, Toptal, Lemon.io, Arc.dev, Andela, Deel, LATAM-wide postings
+- **Work auth penalty** (−200): hard "authorized to work" requirements, citizenship/residency, no-visa-sponsorship (−100)
+- **Remote bonus** +60, Hybrid +5, Onsite −15
+- **Foreign location** (non-remote, non-Brazil): −30
+
+### Output
+- Top 20 Brazil + top 20 International after scoring
+- Top 5 overall analyzed by AI (Gemini 2.0 Flash via OpenRouter) — skipped if no `OPENROUTER_API_KEY`
+- Discord: header → 🇧🇷 Brazil section → 🇺🇸 USA section; AI jobs posted first within each section
+- Rate limiting: 5 jobs per batch, 1500 ms delay between messages
+
+### Deduplication
+- By job ID first
+- Then by `title+company` within the incoming batch (keeps highest `applicants` count)
+- Already-stored jobs are skipped entirely
+
+---
+
+## 7. Bug Investigation Playbook
+
+### Discord notifications not appearing
+1. Check `/api/collect` logs in Vercel — did the webhook fire?
+2. Check Apify run status — did it complete with status `SUCCEEDED`?
+3. Verify `DISCORD_WEBHOOK_URL` and `BLOB_READ_WRITE_TOKEN` in Vercel env vars
+4. Run `notifyError` path manually to confirm webhook URL works
+5. Check Discord rate limit responses (429) in logs — `sendWebhook` retries once
+
+### Jobs scraping but scoring 0 / not appearing
+1. Run `scripts/test-scrape.ts --query <n>` locally
+2. Check keyword matches printed — score breakdown shows `frontendScore + backendScore + bonuses`
+3. Look for heavy penalties: gig platform (−80/−120), work auth (−200), location (−30)
+4. Verify search URLs in `lib/config.ts` return results on LinkedIn directly
+
+### Apify webhook not received
+1. Confirm `webhookUrl` in `/api/scrape` response points to correct Vercel deployment URL
+2. Check Apify run page for webhook delivery status
+3. Vercel function timeout for `/api/collect` is 60 s — processing must complete within that
+
+### TypeScript errors
+- Run `npm run build` — covers only `api/` and `lib/` (`scripts/` excluded from tsconfig)
+- `scripts/test-scrape.ts` is run with `tsx` directly, not via tsc
+
+---
+
+## 8. Workflow
+
+### Simple tasks (rename variable, fix typo, adjust value in config)
+→ Act directly. No agents.
+
+### Complex tasks (new feature, refactor, multiple files, new endpoint)
+→ Use the 5-agent pipeline:
+
+1. **Research** — find existing patterns, endpoints, services before creating anything new
+2. **Implementation** — TypeScript strict, follow architecture rules above
+3. **Security & Validation** — OWASP top 10, env var validation, input sanitization at HTTP boundary
+4. **Type/Quality** — `npm run build` must pass; no `any`, no `ts-ignore`
+5. **Commit** — conventional commits, never commit without confirmation
+
+---
+
+## 9. Universal Rules
+
+- Never commit without asking for confirmation first
+- Commits: small, focused, conventional format in English (`feat`, `fix`, `refactor`, `chore`, `docs`, `perf`, `build`, `ci`)
+- Never add AI as co-author or mention AI tools in commits or PRs
+- No comments in code unless explaining a non-obvious *why*
+- Never create what the project doesn't have (tests, CI, i18n, linting) without being asked
+- Prefer self-describing code over comments
+- No over-engineering: solve exactly what was asked, don't refactor the surroundings
+- Always search for existing code before creating something new
+- TypeScript: no `any`, no `ts-ignore`
+- Never propose changes to code you haven't read
+- Be direct and structured in responses
+- Product language: English (commits, PRs, branch names, code)
+- `CLAUDE.md` and `docs/` are globally gitignored — never add them to the project's `.gitignore`

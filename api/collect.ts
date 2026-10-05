@@ -1,4 +1,6 @@
+import { waitUntil } from "@vercel/functions";
 import { getConfig } from "../lib/config.js";
+import type { Config } from "../lib/config.js";
 import { loadJobs, saveJobs, mergeJobs } from "../lib/storage.js";
 import { scoreJobs } from "../lib/scoring.js";
 import { analyzeTopJobs } from "../lib/ai.js";
@@ -33,20 +35,8 @@ function isBrazilLocation(location: string): boolean {
   return /brazil|brasil|são paulo|sao paulo|rio de janeiro|curitiba|belo horizonte|brasília|brasilia/.test(loc);
 }
 
-export async function POST(request: Request): Promise<Response> {
-  const cfg = getConfig();
-
+async function processDataset(datasetId: string, cfg: Config): Promise<void> {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const body = await request.json() as any;
-
-    const status = body.resource?.status;
-    const datasetId = body.resource?.defaultDatasetId;
-
-    if (status !== "SUCCEEDED" || !datasetId) {
-      return Response.json({ ok: false, reason: `Skipped: status=${status}` });
-    }
-
     const apifyUrl = `https://api.apify.com/v2/datasets/${datasetId}/items?token=${cfg.apifyToken}`;
     const res = await fetch(apifyUrl);
     if (!res.ok) throw new Error(`Failed to fetch dataset: ${res.status}`);
@@ -93,22 +83,36 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
-    return Response.json({
-      ok: true,
-      scraped: scraped.length,
-      new: newJobs.length,
-      notifiedBrazil: topBrazil.length,
-      notifiedAbroad: topAbroad.length,
-      notified: top.length,
-      aiAnalyzed: aiResults.filter(Boolean).length,
-      total: merged.length,
-    });
+    console.log(`Collect done: notified ${top.length}, AI analyzed ${aiResults.filter(Boolean).length}`);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("Collect failed:", message);
     try {
       await notifyError(cfg.discordWebhookUrl, message);
     } catch {}
-    return Response.json({ ok: false, error: message }, { status: 500 });
   }
+}
+
+// Apify retries webhooks that do not respond quickly, which would re-send the same jobs to Discord.
+// Acknowledge immediately and keep processing in the background.
+export async function POST(request: Request): Promise<Response> {
+  const cfg = getConfig();
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ ok: false, error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  const status = body?.resource?.status;
+  const datasetId = body?.resource?.defaultDatasetId;
+
+  if (status !== "SUCCEEDED" || typeof datasetId !== "string" || !datasetId) {
+    return Response.json({ ok: false, reason: `Skipped: status=${status}` });
+  }
+
+  waitUntil(processDataset(datasetId, cfg));
+  return Response.json({ ok: true, accepted: true, datasetId }, { status: 202 });
 }

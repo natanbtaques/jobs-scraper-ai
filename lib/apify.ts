@@ -34,10 +34,11 @@ async function scrapeOneQuery(
   const run = await client.actor(ACTOR_ID).call(
     {
       urls: [searchUrl],
-      count: config.maxItemsPerQuery,
+      limitPerSource: config.maxItemsPerQuery,
     },
     {
       timeout: config.apifyTimeoutSecs,
+      maxTotalChargeUsd: config.apifyMaxChargePerRunUsd,
       waitSecs: config.apifyTimeoutSecs,
     }
   );
@@ -56,8 +57,9 @@ export async function startAllQueriesAsync(
 ): Promise<string> {
   const client = new ApifyClient({ token: config.apifyToken });
   const run = await client.actor(ACTOR_ID).start(
-    { urls, count: config.maxItemsPerQuery },
+    { urls, limitPerSource: config.maxItemsPerQuery },
     {
+      maxTotalChargeUsd: config.apifyMaxChargePerRunUsd,
       webhooks: [
         { eventTypes: ["ACTOR.RUN.SUCCEEDED"], requestUrl: webhookUrl },
       ],

@@ -8,3 +8,4 @@ dist/
 
 # Claude Code personal config
 .claude/
+CLAUDE.MD
