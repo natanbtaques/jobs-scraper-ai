@@ -231,7 +231,7 @@ export async function notifyNewJobs(
   const header = [
     `**\u{1f4ca} Job Scan \u2014 ${today}**`,
     brazilJobs.length > 0 ? `\u{1f1e7}\u{1f1f7} vagas no Brasil ${brazilJobs.length}` : "",
-    abroadJobs.length > 0 ? `\u{1f1fa}\u{1f1f8} Vagas nos EUA ${abroadJobs.length}` : "",
+    abroadJobs.length > 0 ? `\u{1f30e} Vagas internacionais ${abroadJobs.length}` : "",
   ].filter(Boolean).join("  |  ");
 
   await sendWebhook(webhookUrl, { content: header });
@@ -245,7 +245,7 @@ export async function notifyNewJobs(
 
   // Abroad section
   if (abroadJobs.length > 0) {
-    const abroadHeader = `### \u{1f1fa}\u{1f1f8} Vagas nos EUA (${abroadJobs.length})`;
+    const abroadHeader = `### \u{1f30e} Vagas internacionais (${abroadJobs.length})`;
     await sendJobSection(webhookUrl, abroadJobs, aiAnalyses, abroadHeader, batchSize, delayMs);
   }
 }

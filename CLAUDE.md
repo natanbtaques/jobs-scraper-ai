@@ -116,7 +116,7 @@ scripts/
 
 ### Search strategy
 - **4 Brazil queries**: LinkedIn geoId for Brazil + Remote — Fullstack (PT broad, hybrid), React Native, Frontend
-- **3 International queries**: Worldwide + Remote — Fullstack, React Native, Frontend
+- **3 International queries**: Latin America (`geoId=91000011`) + Remote — Fullstack, React Native, Frontend. Worldwide (no geoId) returns almost only US-located jobs Brazilians cannot apply to
 - `maxItemsPerQuery`: 10, sent to the actor as `limitPerSource` (70 items/day)
 - Apify free plan: $5/month, actor charges $0.002/item → `apifyMaxChargePerRunUsd` 0.15 caps each run
 - Production is triggered by an **Apify Schedule → Actor Task** (daily 08:00 UTC), not `/api/scrape`. The task stores its own input: changes to search URLs in `lib/config.ts` must be mirrored in the task input on Apify
@@ -128,7 +128,10 @@ scripts/
 - **Market-specific seniority**:
   - Brazil: Pleno/Mid-level +60, Junior +5, Senior 0
   - International: Junior/Entry +60, Pleno +5, Senior -30
-- **Gig platform penalty** (−80): Turing, Toptal, Lemon.io, Arc.dev, Andela, Deel, LATAM-wide postings
+- **Gig platform penalty** (−80): Turing, Toptal, Lemon.io, Arc.dev, Andela, Deel. LATAM postings are **not** penalized — they are the target abroad
+- **Abroad eligibility** (intl market only): LATAM/Brazil/nearshore/contractor signals +50; US-only signals (401k, 1099, W-2, "US only", "based in the US") −150; US-located with no open signal −100
+- Jobs are scored on the first 5000 chars of the description — US-only signals usually sit in the benefits section at the end
+- Jobs with score ≤ 0 are dropped
 - **Work auth penalty** (−200): hard "authorized to work" requirements, citizenship/residency, no-visa-sponsorship (−100)
 - **Remote bonus** +60, Hybrid +5, Onsite −15
 - **Foreign location** (non-remote, non-Brazil): −30
@@ -136,7 +139,7 @@ scripts/
 ### Output
 - Top 20 Brazil + top 20 International after scoring
 - Top 5 overall analyzed by AI (Gemini 2.0 Flash via OpenRouter) — skipped if no `OPENROUTER_API_KEY`
-- Discord: header → 🇧🇷 Brazil section → 🇺🇸 USA section; AI jobs posted first within each section
+- Discord: header → 🇧🇷 Brazil section → 🌎 International section; AI jobs posted first within each section
 - Rate limiting: 5 jobs per batch, 1500 ms delay between messages
 
 ### Deduplication

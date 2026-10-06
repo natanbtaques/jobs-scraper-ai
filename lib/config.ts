@@ -34,14 +34,15 @@ const BRAZIL_SEARCH_URLS = [
   "https://www.linkedin.com/jobs/search/?keywords=%28%22frontend%22+OR+%22front-end%22%29+AND+%22React%22+AND+%28%22desenvolvedor%22+OR+%22programador%22+OR+%22engenheiro%22+OR+%22developer%22+OR+%22engineer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
 ];
 
-// INTERNATIONAL: 3 queries worldwide (no geoId) + Remote (f_WT=2) — for foreign positions
+// INTERNATIONAL: 3 queries in Latin America (geoId=91000011) + Remote (f_WT=2) — foreign companies hiring in LATAM.
+// Worldwide (no geoId) returns almost only US-located jobs, which Brazilians cannot apply to.
 const INTERNATIONAL_SEARCH_URLS = [
   // Intl Fullstack — "fullstack" AND "React" AND "TypeScript" AND ("developer" OR "engineer" OR "programmer")
-  "https://www.linkedin.com/jobs/search/?keywords=%22fullstack%22+AND+%22React%22+AND+%22TypeScript%22+AND+%28%22developer%22+OR+%22engineer%22+OR+%22programmer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&sortBy=DD",
+  "https://www.linkedin.com/jobs/search/?keywords=%22fullstack%22+AND+%22React%22+AND+%22TypeScript%22+AND+%28%22developer%22+OR+%22engineer%22+OR+%22programmer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=91000011&sortBy=DD",
   // Intl React Native — "React Native" AND ("developer" OR "engineer" OR "programmer")
-  "https://www.linkedin.com/jobs/search/?keywords=%22React+Native%22+AND+%28%22developer%22+OR+%22engineer%22+OR+%22programmer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&sortBy=DD",
+  "https://www.linkedin.com/jobs/search/?keywords=%22React+Native%22+AND+%28%22developer%22+OR+%22engineer%22+OR+%22programmer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=91000011&sortBy=DD",
   // Intl Frontend — ("frontend" OR "front-end") AND "React" AND "TypeScript" AND ("developer" OR "engineer" OR "programmer")
-  "https://www.linkedin.com/jobs/search/?keywords=%28%22frontend%22+OR+%22front-end%22%29+AND+%22React%22+AND+%22TypeScript%22+AND+%28%22developer%22+OR+%22engineer%22+OR+%22programmer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&sortBy=DD",
+  "https://www.linkedin.com/jobs/search/?keywords=%28%22frontend%22+OR+%22front-end%22%29+AND+%22React%22+AND+%22TypeScript%22+AND+%28%22developer%22+OR+%22engineer%22+OR+%22programmer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=91000011&sortBy=DD",
 ];
 
 export function getConfig(): Config {

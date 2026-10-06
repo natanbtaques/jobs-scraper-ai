@@ -22,7 +22,7 @@ function normalizeJob(raw: any, datasetId: string): StoredJob {
     location: String(raw.location ?? "Unknown"),
     url: String(raw.link ?? raw.url ?? ""),
     salary: salaryInfo || String(raw.salary ?? "Not listed"),
-    description: String(raw.descriptionText ?? raw.description ?? "").slice(0, 1500),
+    description: String(raw.descriptionText ?? raw.description ?? "").slice(0, 5000),
     postedAt: String(raw.postedAt ?? ""),
     applicants: String(raw.applicantsCount ?? raw.applicants ?? ""),
     scrapedAt: new Date().toISOString(),
@@ -32,7 +32,7 @@ function normalizeJob(raw: any, datasetId: string): StoredJob {
 
 function isBrazilLocation(location: string): boolean {
   const loc = (location || "").toLowerCase();
-  return /brazil|brasil|são paulo|sao paulo|rio de janeiro|curitiba|belo horizonte|brasília|brasilia/.test(loc);
+  return /brazil|brasil|são paulo|sao paulo|rio de janeiro|curitiba|belo horizonte|brasília|brasilia|recife|salvador|fortaleza|porto alegre|florianópolis|florianopolis|campinas|goiânia|goiania|manaus|belém|belem|vitória|joão pessoa|joao pessoa|natal|maceió|maceio/.test(loc);
 }
 
 async function processDataset(datasetId: string, cfg: Config): Promise<void> {

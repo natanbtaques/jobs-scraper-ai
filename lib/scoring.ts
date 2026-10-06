@@ -154,8 +154,7 @@ const BACKEND_KEYWORDS: KeywordDef[] = [
 const ALL_KEYWORDS = [...FRONTEND_KEYWORDS, ...BACKEND_KEYWORDS];
 
 // --- Gig / global-contractor penalty -----------------------------------
-// Jobs targeting all of Latin America or structured as freelance gig work
-// are not genuine Brazilian market jobs — penalize them heavily.
+// Freelance gig platforms and Spanish-required postings — penalize them heavily.
 
 const SPANISH_REQUIRED_PATTERN = /\bspanish\s+(proficiency|required|language)\b/i;
 const GIG_PAYMENT_PATTERN = /\b(paypal\s+or\s+airtm|airtm|independent\s+contractor\s*\/\s*project[\s-]?based)\b/i;
@@ -165,14 +164,10 @@ const CONTRACT_GIG_PATTERN =
 
 // Known gig/contractor platforms that match developers with US clients — not genuine Brazilian jobs
 const GIG_COMPANY_PATTERN = /\b(turing|toptal|lemon\.io|arc\.dev|andela|deel|remote\.com|gun\.io)\b/i;
-// LATAM-wide postings — not Brazil-specific
-const LATAM_WIDE_PATTERN = /\b(latin\s+america|latam|latinoam[eé]rica)\b/i;
 
-function getGigPenalty(description: string, company: string, title: string): number {
+function getGigPenalty(description: string, company: string): number {
   // Known gig platforms → penalize heavily
   if (GIG_COMPANY_PATTERN.test(company)) return -80;
-  // LATAM-wide posting → not targeting Brazil specifically
-  if (LATAM_WIDE_PATTERN.test(title) || LATAM_WIDE_PATTERN.test(description)) return -80;
   // Spanish required → almost certainly a LATAM-wide post, not Brazil-specific
   if (SPANISH_REQUIRED_PATTERN.test(description)) return -120;
   // Gig payment methods → freelance platform, not a real job
@@ -201,6 +196,28 @@ const NO_SPONSORSHIP_PATTERN =
 // Must be physically located in a specific country
 const MUST_RESIDE_PATTERN =
   /\b(must\s+(reside|live|be\s+(based|located|residing))\s+in(\s+the)?\s+(united\s+states|usa?|u\.s\.a?|united\s+kingdom|uk|germany|australia|canada|france|netherlands|ireland)|candidates?\s+must\s+be\s+(based|located)\s+in(\s+the)?\s+(us|uk|eu))\b/i;
+
+// US-only signals that are not phrased as work-auth requirements (benefits, residency, payroll type)
+const US_ONLY_PATTERN =
+  /\b(us[\s-]?only|usa[\s-]?only|u\.s\.[\s-]?only|united\s+states\s+only|us\s+residents?\s+only|(based|located|reside|residing|live)\s+in\s+the\s+(us|u\.s\.|usa|united\s+states)|within\s+the\s+(us|u\.s\.|usa|united\s+states)|401\s?\(?k\)?|1099|w-?2\s+(employee|employment|position|role|only))\b/i;
+
+// Signals that a foreign job accepts candidates living in Brazil.
+// Bare "anywhere"/"worldwide" are excluded: US postings use them in "anywhere in the US" or "customers worldwide".
+const OPEN_TO_BRAZIL_PATTERN =
+  /\b(latam|latin\s+america|south\s+america|brazil|brasil|nearshore|anywhere\s+in\s+the\s+world|remote\s*[-(,]?\s*worldwide|worldwide\s+remote|globally\s+remote|independent\s+contractor|contractor\s+(role|position|basis|agreement))\b/i;
+
+const US_LOCATION_PATTERN = /\bunited\s+states\b|,\s*[A-Z]{2}$|\bbay\s+area\b|\bnew\s+york\s+city\b/;
+
+function getAbroadEligibilityScore(description: string, location: string): number {
+  const openToBrazil = OPEN_TO_BRAZIL_PATTERN.test(`${description} ${location}`);
+  const usOnly = US_ONLY_PATTERN.test(description);
+  if (openToBrazil && !usOnly) return 50;
+  if (openToBrazil && usOnly) return 0;
+  if (usOnly) return -150;
+  // A US-located "remote" job with no international signal is almost always US-only
+  if (US_LOCATION_PATTERN.test(location)) return -100;
+  return 0;
+}
 
 function getWorkAuthPenalty(description: string): number {
   // Hard requirement for local work auth → definitely not available to Brazilians
@@ -367,11 +384,12 @@ export function scoreJob(job: StoredJob, market: "brazil" | "intl" = "brazil"): 
   const modalityBonus = getWorkModalityBonus(job.title, job.description, job.location);
   const seniorityBonus = getSeniorityBonus(job.title, job.description, market);
   const locationPenalty = getLocationPenalty(job.title, job.description, job.location);
-  const gigPenalty = getGigPenalty(job.description, job.company, job.title);
+  const gigPenalty = getGigPenalty(job.description, job.company);
   const workAuthPenalty = getWorkAuthPenalty(job.description);
-  const score = frontendScore + backendScore + modalityBonus + seniorityBonus + locationPenalty + gigPenalty + workAuthPenalty;
+  const eligibilityScore = market === "intl" ? getAbroadEligibilityScore(job.description, job.location) : 0;
+  const score = frontendScore + backendScore + modalityBonus + seniorityBonus + locationPenalty + gigPenalty + workAuthPenalty + eligibilityScore;
 
-  if (score === 0) return null;
+  if (score <= 0) return null;
 
   let track: JobTrack;
   if (frontendScore > 0 && backendScore > 0) track = "fullstack";

@@ -33,7 +33,7 @@ function normalizeJob(raw: any, searchUrl: string): StoredJob {
     location: String(raw.location ?? "Unknown"),
     url: String(raw.link ?? raw.url ?? ""),
     salary: salaryInfo || String(raw.salary ?? "Not listed"),
-    description: String(raw.descriptionText ?? raw.description ?? "").slice(0, 1500),
+    description: String(raw.descriptionText ?? raw.description ?? "").slice(0, 5000),
     postedAt: String(raw.postedAt ?? ""),
     applicants: String(raw.applicantsCount ?? raw.applicants ?? ""),
     scrapedAt: new Date().toISOString(),
