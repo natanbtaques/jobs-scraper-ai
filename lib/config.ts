@@ -66,8 +66,8 @@ export function getConfig(): Config {
     brazilSearchUrls: BRAZIL_SEARCH_URLS,
     internationalSearchUrls: INTERNATIONAL_SEARCH_URLS,
     searchUrls: [...BRAZIL_SEARCH_URLS, ...INTERNATIONAL_SEARCH_URLS], // combined for test script
-    // Apify free plan: $5/month at $0.002 per item → 10 × 7 queries = 70 items/day ≈ $4.34/month
-    maxItemsPerQuery: 10,
+    // Apify free plan: $5/month at $0.002 per item → 6 × 7 queries × 2 runs = 84 items/weekday ≈ $3.86/month (23 weekdays)
+    maxItemsPerQuery: 6,
     apifyMaxChargePerRunUsd: 0.15,
     discordBatchSize: 5,
     discordDelayMs: 1500,

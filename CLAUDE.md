@@ -117,9 +117,9 @@ scripts/
 ### Search strategy
 - **4 Brazil queries**: LinkedIn geoId for Brazil + Remote — Fullstack (PT broad, hybrid), React Native, Frontend
 - **3 International queries**: Latin America (`geoId=91000011`) + Remote — Fullstack, React Native, Frontend. Worldwide (no geoId) returns almost only US-located jobs Brazilians cannot apply to
-- `maxItemsPerQuery`: 10, sent to the actor as `limitPerSource` (70 items/day)
+- `maxItemsPerQuery`: 6, sent to the actor as `limitPerSource` (42 items/run, 84 items/weekday)
 - Apify free plan: $5/month, actor charges $0.002/item → `apifyMaxChargePerRunUsd` 0.15 caps each run
-- Production is triggered by an **Apify Schedule → Actor Task** (daily 08:00 UTC), not `/api/scrape`. The task stores its own input: changes to search URLs in `lib/config.ts` must be mirrored in the task input on Apify
+- Production is triggered by an **Apify Schedule → Actor Task** (Mon–Fri at 16:00 and 23:00 UTC = 12h and 19h Cuiabá, cron `0 16,23 * * 1-5`). The actor returns the newest N jobs per query, so each run covers only the last few hours of postings — two runs catch the morning and afternoon posting peaks. `/api/scrape` is not used in production. The task stores its own input: changes to search URLs in `lib/config.ts` must be mirrored in the task input on Apify
 - The actor's `autoConvertToAiSearch` turns URL filters (`f_E`, `f_WT`) into AI-search text — treat them as hints, not hard filters
 
 ### Scoring philosophy
@@ -133,7 +133,8 @@ scripts/
 - Jobs are scored on the first 5000 chars of the description — US-only signals usually sit in the benefits section at the end
 - Jobs with score ≤ 0 are dropped
 - **Work auth penalty** (−200): hard "authorized to work" requirements, citizenship/residency, no-visa-sponsorship (−100)
-- **Remote bonus** +60, Hybrid +5, Onsite −15
+- **Remote bonus** +60, Hybrid +5, Onsite −15 — hybrid is checked first, since hybrid postings mention their "home office" days
+- **Stack mismatch** (title only): .NET/C#/Java/PHP/Ruby/Go/Delphi/ABAP/COBOL −80 (−30 when the title also has fullstack/frontend/React/mobile); backend-only title (no fullstack/frontend/React/mobile) −50
 - **Foreign location** (non-remote, non-Brazil): −30
 
 ### Output

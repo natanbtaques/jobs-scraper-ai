@@ -234,13 +234,14 @@ function getWorkAuthPenalty(description: string): number {
 // --- Work modality bonus -----------------------------------------------
 
 const REMOTE_PATTERN = /\b(remoto|remote|100%?\s*remoto?|trabalho\s+remoto|home[\s-]?office)\b/i;
-const HYBRID_PATTERN = /\bh[íi]brido\b/i;
+const HYBRID_PATTERN = /\b(h[íi]brid[oa]|hybrid)\b/i;
 const ONSITE_PATTERN = /\b(presencial|on[\s-]?site|onsite)\b/i;
 
 function getWorkModalityBonus(title: string, description: string, location: string): number {
   const text = `${title} ${description} ${location}`;
-  if (REMOTE_PATTERN.test(text)) return 60;
+  // Hybrid first: hybrid postings describe their remote days ("2 dias home office")
   if (HYBRID_PATTERN.test(text)) return 5;
+  if (REMOTE_PATTERN.test(text)) return 60;
   if (ONSITE_PATTERN.test(text)) return -15;
   return 0;
 }
@@ -266,6 +267,21 @@ function getLocationPenalty(title: string, description: string, location: string
   // If location is clearly foreign and no remote signal → penalize
   if (FOREIGN_COUNTRY_PATTERN.test(location)) return -30;
 
+  return 0;
+}
+
+// --- Stack mismatch penalty ---------------------------------------------
+// Descriptions often list React/TS as "diferencial"; the title shows the real main stack.
+
+const OFF_STACK_TITLE_PATTERN = /(^|[^a-z])\.net\b|\bc#|\bjava\b|\bphp\b|\bruby\b|\bgolang\b|\bdelphi\b|\babap\b|\bcobol\b/i;
+const BACKEND_TITLE_PATTERN = /\bback[\s-]?end\b/i;
+const FRONT_OR_FULL_TITLE_PATTERN = /\b(full[\s-]?stack|front[\s-]?end|react|mobile)\b/i;
+
+function getStackMismatchPenalty(title: string): number {
+  const frontOrFull = FRONT_OR_FULL_TITLE_PATTERN.test(title);
+  // "Full Stack (Java + React)" is often front-heavy — keep it visible, just below pure JS/TS roles
+  if (OFF_STACK_TITLE_PATTERN.test(title)) return frontOrFull ? -30 : -80;
+  if (BACKEND_TITLE_PATTERN.test(title) && !frontOrFull) return -50;
   return 0;
 }
 
@@ -387,7 +403,8 @@ export function scoreJob(job: StoredJob, market: "brazil" | "intl" = "brazil"): 
   const gigPenalty = getGigPenalty(job.description, job.company);
   const workAuthPenalty = getWorkAuthPenalty(job.description);
   const eligibilityScore = market === "intl" ? getAbroadEligibilityScore(job.description, job.location) : 0;
-  const score = frontendScore + backendScore + modalityBonus + seniorityBonus + locationPenalty + gigPenalty + workAuthPenalty + eligibilityScore;
+  const stackPenalty = getStackMismatchPenalty(job.title);
+  const score = frontendScore + backendScore + modalityBonus + seniorityBonus + locationPenalty + gigPenalty + workAuthPenalty + eligibilityScore + stackPenalty;
 
   if (score <= 0) return null;
 
