@@ -31,9 +31,16 @@ function normalizePost(raw: Record<string, unknown>): StoredPost | null {
   };
 }
 
+// Plain REST instead of ApifyClient: the client lazily requires 'proxy-agent', which Vercel's bundler
+// leaves out, so dataset reads crash in production ("Cannot find module 'proxy-agent'")
 export async function fetchPostsFromDataset(datasetId: string, apifyToken: string): Promise<StoredPost[]> {
-  const client = new ApifyClient({ token: apifyToken });
-  const { items } = await client.dataset(datasetId).listItems();
+  const response = await fetch(`https://api.apify.com/v2/datasets/${encodeURIComponent(datasetId)}/items?clean=true`, {
+    headers: { Authorization: `Bearer ${apifyToken}` },
+  });
+  if (!response.ok) throw new Error(`Failed to fetch posts dataset: HTTP ${response.status}`);
+
+  const items: unknown = await response.json();
+  if (!Array.isArray(items)) throw new Error("Posts dataset response is not an array");
   return items
     .map((item) => normalizePost(asRecord(item)))
     .filter((post): post is StoredPost => post !== null);
