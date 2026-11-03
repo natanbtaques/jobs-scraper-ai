@@ -6,7 +6,7 @@
 |---|---|
 | Name | natan-jobs-automation |
 | Type | Serverless automation (Vercel + Node.js) |
-| Stack | TypeScript · Vercel Functions · Apify · Vercel Blob · OpenRouter (Gemini) · Discord Webhooks |
+| Stack | TypeScript · Vercel Functions · Apify · Vercel Blob · OpenRouter (Gemini) · Discord Webhooks · Telegram Bot API |
 | Node | ES2022, `"type": "module"` |
 | Key libs | `apify-client`, `@vercel/blob` |
 | Deploy | Vercel (serverless functions in `api/`) |
@@ -22,6 +22,8 @@ api/          # Vercel serverless HTTP endpoints
   jobs.ts     # GET /api/jobs — query stored jobs
   scrape.ts   # GET /api/scrape — trigger async Apify run
   collect.ts  # POST /api/collect — Apify webhook receiver; main processing
+  collect-posts.ts # POST /api/collect-posts?secret= — Apify webhook for LinkedIn post search → Telegram
+  telegram-webhook.ts # POST /api/telegram-webhook — Telegram button clicks (Vi / Candidatei / Não interessa)
 
 lib/          # Business logic, no HTTP concerns
   types.ts    # All TypeScript interfaces and union types
@@ -31,6 +33,7 @@ lib/          # Business logic, no HTTP concerns
   scoring.ts  # Keyword scoring engine + all penalty/bonus functions
   ai.ts       # OpenRouter (Gemini) analysis for top jobs
   discord.ts  # Embed builders + webhook sender + rate-limit handling
+  telegram.ts # Post message formatter + Telegram sendMessage (posts flow)
 
 scripts/
   test-scrape.ts  # Local CLI test — no Discord, no Blob, prints to stdout
@@ -53,6 +56,13 @@ scripts/
   → top 15 each market
   → lib/ai.ts analyzeTopJobs()            # top 5 overall → AI embeds
   → lib/discord.ts notifyNewJobs()        # posts to Discord channel
+
+[Apify posts task completes] POST /api/collect-posts?secret=CRON_SECRET
+  → lib/apify.ts fetchPostsFromDataset()  # raw → StoredPost
+  → lib/storage.ts loadPosts() / mergePosts() / savePosts()   # posts.json, saved BEFORE notifying
+  → lib/scoring.ts isJobSeekerPost()      # drops "estou aberto a oportunidades", portfolios, #opentowork
+  → lib/ai.ts classifyPost()              # isJobPost + matchesProfile + role/seniority/workModel/stack
+  → lib/telegram.ts notifyPosts()         # matches (or posts the AI could not analyze, flagged)
 ```
 
 ### No path aliases — plain relative imports (`../lib/...`).
@@ -116,8 +126,8 @@ scripts/
 
 ### Search strategy
 - **4 Brazil queries**: LinkedIn geoId for Brazil + Remote — Fullstack (PT broad, hybrid), React Native, Frontend
-- **3 International queries**: Latin America (`geoId=91000011`) + Remote — Fullstack, React Native, Frontend. Worldwide (no geoId) returns almost only US-located jobs Brazilians cannot apply to
-- `maxItemsPerQuery`: 6, sent to the actor as `limitPerSource` (42 items/run, 84 items/weekday)
+- **International queries: disabled.** Worldwide returned almost only US-only jobs; Latin America (`geoId=91000011`) returned country-restricted Spanish-speaking postings (Oct/2026: 157 jobs, 3% in Brazil). Foreign companies hiring Brazilians post with location "Brazil", so the Brazil queries already find them. The intl scoring rules stay in place for jobs located abroad
+- `maxItemsPerQuery`: 6, sent to the actor as `limitPerSource` (24 items/run, 48 items/weekday ≈ $2.21/month)
 - Apify free plan: $5/month, actor charges $0.002/item → `apifyMaxChargePerRunUsd` 0.15 caps each run
 - Production is triggered by an **Apify Schedule → Actor Task** (Mon–Fri at 16:00 and 23:00 UTC = 12h and 19h Cuiabá, cron `0 16,23 * * 1-5`). The actor returns the newest N jobs per query, so each run covers only the last few hours of postings — two runs catch the morning and afternoon posting peaks. `/api/scrape` is not used in production. The task stores its own input: changes to search URLs in `lib/config.ts` must be mirrored in the task input on Apify
 - The actor's `autoConvertToAiSearch` turns URL filters (`f_E`, `f_WT`) into AI-search text — treat them as hints, not hard filters
@@ -139,9 +149,19 @@ scripts/
 
 ### Output
 - Top 20 Brazil + top 20 International after scoring
-- Top 5 overall analyzed by AI (Gemini 2.0 Flash via OpenRouter) — skipped if no `OPENROUTER_API_KEY`
+- Top 5 overall analyzed by AI (`google/gemini-2.5-flash-lite` via OpenRouter) — skipped if no `OPENROUTER_API_KEY`. OpenRouter retires models (2.0-flash-001 started returning 404 and AI analysis failed silently): if AI fields disappear from Discord, check the model first
 - Discord: header → 🇧🇷 Brazil section → 🌎 International section; AI jobs posted first within each section
 - Rate limiting: 5 jobs per batch, 1500 ms delay between messages
+
+### LinkedIn posts flow (Telegram)
+- Actor `harvestapi/linkedin-post-search` (no cookies/login), $0.002/post, $0.001 per empty search
+- Query in `lib/config.ts` `POST_SEARCH_QUERY`: `(vaga OR contratando) AND ("full stack" OR fullstack OR React OR frontend)`. **LinkedIn post search returns zero results with more than 5 boolean operators** (AND/OR/NOT combined); quotes do not count
+- Apify Task input: that query, `maxPosts` 4, `postedLimit` "1h", `sortBy` "date". Schedule hourly 8h–19h Cuiabá on weekdays (cron `0 12-23 * * 1-5` UTC) ≈ $2.11/month
+- Webhook URL must include `?secret=<CRON_SECRET>`; the endpoint returns 401 otherwise
+- Notifies only `matchesProfile` posts: frontend/mobile with React/Next/React Native/Vue, or fullstack with Node/TS backend; onsite is always excluded in code
+- Env: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `CRON_SECRET` (letters, digits, `_` and `-` only — it is also the Telegram `secret_token`). Errors go to the Discord error embed
+- Each post has inline buttons 👀 Vi / 📨 Candidatei / 🚫 Não interessa; a click swaps them for the status + ↩️ Desfazer. State lives only in the Telegram message (not persisted)
+- Button clicks need a one-time `setWebhook` to `/api/telegram-webhook` with `secret_token=<CRON_SECRET>` and `allowed_updates=["callback_query"]`. Only clicks from `TELEGRAM_CHAT_ID` change anything; the endpoint always answers 200 so Telegram does not redeliver
 
 ### Deduplication
 - By job ID first

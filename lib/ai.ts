@@ -1,4 +1,4 @@
-import type { ScoredJob, AIAnalysis } from "./types.js";
+import type { ScoredJob, AIAnalysis, StoredPost, PostAnalysis } from "./types.js";
 import type { Config } from "./config.js";
 
 const SYSTEM_PROMPT = `Analyze this job for a developer with two profiles:
@@ -118,4 +118,102 @@ export async function analyzeTopJobs(
   );
 
   return results.map((r) => (r.status === "fulfilled" ? r.value : null));
+}
+
+const POST_CLASSIFIER_PROMPT = `You classify LinkedIn posts for a Brazilian mid-level (pleno) developer focused on
+frontend and mobile with React, Next.js, React Native, Vue, TypeScript and JavaScript.
+
+A position fits ONLY if one of these is true:
+- Frontend or mobile role whose framework is React, Next.js, React Native or Vue.
+- Fullstack role whose frontend is React/Next.js/Vue AND whose backend is Node.js/TypeScript (or not stated).
+
+It does NOT fit when: the backend or main language is Java, .NET, C#, PHP, Python, Go, Ruby or Kotlin (even
+with React on the frontend); the frontend is only Angular; the role is about SharePoint, Power Platform, SAP,
+low-code, data, QA, DevOps, design, architecture, management or leadership; the role is onsite-only.
+
+Answer ONLY with a JSON object, no markdown:
+{"isJobPost": boolean, "matchesProfile": boolean, "role": string, "seniority": string, "workModel": string, "stack": string, "summary": string}
+
+- isJobPost: true only if the post announces at least one open position. False for people looking for work,
+  career tips, events, courses, portfolios or generic company news.
+- matchesProfile: true only if isJobPost is true and at least one position fits the profile above.
+- role: job title as written in the post ("" if none).
+- seniority: "junior", "pleno", "senior" or "" if not stated.
+- workModel: "remoto", "híbrido", "presencial" or "" if not stated.
+- stack: main technologies required, comma-separated, max 6.
+- summary: one sentence in Brazilian Portuguese with the most useful detail (salary, contract type, company, how to apply).`;
+
+// The model sometimes appends text or a second object after the JSON; parse the first complete object.
+function parseFirstJsonObject(text: string): unknown {
+  const start = text.indexOf("{");
+  if (start === -1) return null;
+  for (let end = text.indexOf("}", start); end !== -1; end = text.indexOf("}", end + 1)) {
+    try {
+      return JSON.parse(text.slice(start, end + 1));
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+function asPostAnalysis(value: unknown): PostAnalysis | null {
+  if (value === null || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  if (typeof v.isJobPost !== "boolean" || typeof v.matchesProfile !== "boolean") return null;
+  const text = (field: unknown) => (typeof field === "string" ? field.trim() : "");
+  // The model occasionally ignores the onsite rule; enforce it on the extracted field
+  const isOnsite = text(v.workModel).toLowerCase() === "presencial";
+  return {
+    isJobPost: v.isJobPost,
+    matchesProfile: v.isJobPost && v.matchesProfile && !isOnsite,
+    role: text(v.role),
+    seniority: text(v.seniority),
+    workModel: text(v.workModel),
+    stack: text(v.stack),
+    summary: text(v.summary),
+  };
+}
+
+export async function classifyPost(post: StoredPost, config: Config): Promise<PostAnalysis | null> {
+  if (!config.openRouterApiKey) return null;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), config.aiTimeoutMs);
+
+  try {
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${config.openRouterApiKey}`,
+      },
+      body: JSON.stringify({
+        model: config.aiModel,
+        max_tokens: 300,
+        temperature: 0,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: POST_CLASSIFIER_PROMPT },
+          { role: "user", content: `Author: ${post.authorName} — ${post.authorHeadline}\n\nPost:\n${post.content}` },
+        ],
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      console.error(`Post classification failed for ${post.id}: HTTP ${response.status}`);
+      return null;
+    }
+
+    const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+    const analysis = asPostAnalysis(parseFirstJsonObject(data.choices?.[0]?.message?.content ?? ""));
+    if (!analysis) console.error(`Post classification returned no valid JSON for ${post.id}`);
+    return analysis;
+  } catch (err) {
+    console.error(`Post classification error for ${post.id}:`, err instanceof Error ? err.message : err);
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
 }

@@ -1,8 +1,43 @@
 import { ApifyClient } from "apify-client";
-import type { StoredJob } from "./types.js";
+import type { StoredJob, StoredPost } from "./types.js";
 import type { Config } from "./config.js";
 
 const ACTOR_ID = "curious_coder/linkedin-jobs-scraper";
+
+function asString(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === null || value === undefined) return "";
+  return String(value);
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
+}
+
+function normalizePost(raw: Record<string, unknown>): StoredPost | null {
+  const id = asString(raw.id);
+  const content = asString(raw.content).trim();
+  if (!id || !content) return null;
+
+  const author = asRecord(raw.author);
+  return {
+    id,
+    url: asString(raw.linkedinUrl),
+    authorName: asString(author.name),
+    authorHeadline: asString(author.info),
+    content: content.slice(0, 3000),
+    postedAt: asString(asRecord(raw.postedAt).date),
+    scrapedAt: new Date().toISOString(),
+  };
+}
+
+export async function fetchPostsFromDataset(datasetId: string, apifyToken: string): Promise<StoredPost[]> {
+  const client = new ApifyClient({ token: apifyToken });
+  const { items } = await client.dataset(datasetId).listItems();
+  return items
+    .map((item) => normalizePost(asRecord(item)))
+    .filter((post): post is StoredPost => post !== null);
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function normalizeJob(raw: any, searchUrl: string): StoredJob {

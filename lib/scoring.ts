@@ -432,3 +432,14 @@ export function scoreJobs(jobs: StoredJob[], market: "brazil" | "intl" = "brazil
   scored.sort((a, b) => b.score - a.score);
   return scored;
 }
+
+// --- LinkedIn post prefilter --------------------------------------------
+// The post search query matches "vaga"/"contratando", which also hits candidates announcing they are
+// looking for work. Dropping them here avoids spending an AI call on obvious noise.
+
+const JOB_SEEKER_PATTERN =
+  /(#opentowork|open\s+to\s+work|estou\s+(aberto|aberta|dispon[ií]vel)\s+(a|para)\s+(novas\s+)?oportunidades|estou\s+(em\s+busca|buscando|procurando)\s+(de\s+)?(uma|minha|um)\b|em\s+busca\s+da\s+minha|buscando\s+minha|(^|[^a-zà-ú])(busco|procuro)\s+(uma\s+)?(nova\s+)?(oportunidade|recoloca[çc][ãa]o|vaga)|meu\s+portf[óo]lio|looking\s+for\s+(my\s+first|a\s+new)\s+(job|role|position|opportunity))/i;
+
+export function isJobSeekerPost(content: string): boolean {
+  return JOB_SEEKER_PATTERN.test(content);
+}

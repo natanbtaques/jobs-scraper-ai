@@ -18,7 +18,16 @@ export interface Config {
   aiModel: string;
   aiMaxTokens: number;
   aiTimeoutMs: number;
+  postSearchQuery: string;
+  maxPostsPerRun: number;
+  telegramBotToken: string;
+  telegramChatId: string;
+  telegramDelayMs: number;
 }
+
+// LinkedIn post search accepts at most 5 boolean operators (AND/OR/NOT combined) — a 6th returns zero results.
+// Quotes do not count as operators. Mirrored in the Apify posts task input.
+const POST_SEARCH_QUERY = '(vaga OR contratando) AND ("full stack" OR fullstack OR React OR frontend)';
 
 // BRAZIL: 4 queries targeting Brazil (geoId=106057199) + Remote (f_WT=2)
 // geoId=106057199 = Brazil | f_WT=2 = Remote | f_E=2,3 = Entry/Associate | f_TPR=r86400 = last 24h
@@ -34,16 +43,10 @@ const BRAZIL_SEARCH_URLS = [
   "https://www.linkedin.com/jobs/search/?keywords=%28%22frontend%22+OR+%22front-end%22%29+AND+%22React%22+AND+%28%22desenvolvedor%22+OR+%22programador%22+OR+%22engenheiro%22+OR+%22developer%22+OR+%22engineer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
 ];
 
-// INTERNATIONAL: 3 queries in Latin America (geoId=91000011) + Remote (f_WT=2) — foreign companies hiring in LATAM.
-// Worldwide (no geoId) returns almost only US-located jobs, which Brazilians cannot apply to.
-const INTERNATIONAL_SEARCH_URLS = [
-  // Intl Fullstack — "fullstack" AND "React" AND "TypeScript" AND ("developer" OR "engineer" OR "programmer")
-  "https://www.linkedin.com/jobs/search/?keywords=%22fullstack%22+AND+%22React%22+AND+%22TypeScript%22+AND+%28%22developer%22+OR+%22engineer%22+OR+%22programmer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=91000011&sortBy=DD",
-  // Intl React Native — "React Native" AND ("developer" OR "engineer" OR "programmer")
-  "https://www.linkedin.com/jobs/search/?keywords=%22React+Native%22+AND+%28%22developer%22+OR+%22engineer%22+OR+%22programmer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=91000011&sortBy=DD",
-  // Intl Frontend — ("frontend" OR "front-end") AND "React" AND "TypeScript" AND ("developer" OR "engineer" OR "programmer")
-  "https://www.linkedin.com/jobs/search/?keywords=%28%22frontend%22+OR+%22front-end%22%29+AND+%22React%22+AND+%22TypeScript%22+AND+%28%22developer%22+OR+%22engineer%22+OR+%22programmer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=91000011&sortBy=DD",
-];
+// INTERNATIONAL: disabled. Worldwide returned almost only US-only jobs, and Latin America (geoId=91000011)
+// returned country-restricted Spanish-speaking postings. Foreign companies hiring Brazilians post with
+// location "Brazil", so the Brazil queries already find them.
+const INTERNATIONAL_SEARCH_URLS: string[] = [];
 
 export function getConfig(): Config {
   const apifyToken = process.env.APIFY_TOKEN;
@@ -57,6 +60,8 @@ export function getConfig(): Config {
 
   const cronSecret = process.env.CRON_SECRET ?? "";
   const openRouterApiKey = process.env.OPENROUTER_API_KEY ?? "";
+  const telegramBotToken = process.env.TELEGRAM_BOT_TOKEN ?? "";
+  const telegramChatId = process.env.TELEGRAM_CHAT_ID ?? "";
 
   return {
     apifyToken,
@@ -66,7 +71,7 @@ export function getConfig(): Config {
     brazilSearchUrls: BRAZIL_SEARCH_URLS,
     internationalSearchUrls: INTERNATIONAL_SEARCH_URLS,
     searchUrls: [...BRAZIL_SEARCH_URLS, ...INTERNATIONAL_SEARCH_URLS], // combined for test script
-    // Apify free plan: $5/month at $0.002 per item → 6 × 7 queries × 2 runs = 84 items/weekday ≈ $3.86/month (23 weekdays)
+    // Apify free plan: $5/month at $0.002 per item → 6 × 4 queries × 2 runs = 48 items/weekday ≈ $2.21/month (23 weekdays)
     maxItemsPerQuery: 6,
     apifyMaxChargePerRunUsd: 0.15,
     discordBatchSize: 5,
@@ -76,8 +81,15 @@ export function getConfig(): Config {
     maxAbroadJobs: 20,
     apifyTimeoutSecs: 240,
     openRouterApiKey,
-    aiModel: "google/gemini-2.0-flash-001",
+    // gemini-2.0-flash-001 was removed from OpenRouter (404); 2.5-flash-lite is the cheapest Gemini available
+    aiModel: "google/gemini-2.5-flash-lite",
     aiMaxTokens: 400,
     aiTimeoutMs: 15000,
+    postSearchQuery: POST_SEARCH_QUERY,
+    // Hourly 8h–19h Cuiabá on weekdays: 4 posts × 12 runs × 22 days × $0.002 ≈ $2.11/month
+    maxPostsPerRun: 4,
+    telegramBotToken,
+    telegramChatId,
+    telegramDelayMs: 1100,
   };
 }

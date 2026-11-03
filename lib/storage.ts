@@ -1,8 +1,12 @@
 import { list, put } from "@vercel/blob";
-import type { JobsDatabase, StoredJob } from "./types.js";
+import type { JobsDatabase, StoredJob, PostsDatabase, StoredPost } from "./types.js";
 
 const BLOB_KEY = "jobs.json";
 const MAX_JOBS = 1000;
+const POSTS_BLOB_KEY = "posts.json";
+// Only used to skip posts already notified; hourly runs fetch ~4 posts, so 500 covers months
+const MAX_POSTS = 500;
+const STORED_POST_CONTENT_CHARS = 500;
 
 function emptyDatabase(): JobsDatabase {
   return { lastUpdated: new Date().toISOString(), totalJobs: 0, jobs: [] };
@@ -60,4 +64,46 @@ export function mergeJobs(
     .slice(0, MAX_JOBS);
 
   return { merged, newJobs };
+}
+
+function emptyPostsDatabase(): PostsDatabase {
+  return { lastUpdated: new Date().toISOString(), totalPosts: 0, posts: [] };
+}
+
+export async function loadPosts(): Promise<PostsDatabase> {
+  const { blobs } = await list({ prefix: POSTS_BLOB_KEY, limit: 1 });
+  if (blobs.length === 0) return emptyPostsDatabase();
+
+  const response = await fetch(blobs[0].url);
+  if (!response.ok) return emptyPostsDatabase();
+
+  return (await response.json()) as PostsDatabase;
+}
+
+export async function savePosts(db: PostsDatabase): Promise<void> {
+  await put(POSTS_BLOB_KEY, JSON.stringify(db), {
+    access: "public",
+    contentType: "application/json",
+    addRandomSuffix: false,
+  });
+}
+
+export function mergePosts(
+  existing: StoredPost[],
+  incoming: StoredPost[]
+): { merged: StoredPost[]; newPosts: StoredPost[] } {
+  const seenIds = new Set(existing.map((p) => p.id));
+  const newPosts: StoredPost[] = [];
+  for (const post of incoming) {
+    if (seenIds.has(post.id)) continue;
+    seenIds.add(post.id);
+    newPosts.push(post);
+  }
+
+  const trimmed = newPosts.map((p) => ({ ...p, content: p.content.slice(0, STORED_POST_CONTENT_CHARS) }));
+  const merged = [...trimmed, ...existing]
+    .sort((a, b) => new Date(b.scrapedAt).getTime() - new Date(a.scrapedAt).getTime())
+    .slice(0, MAX_POSTS);
+
+  return { merged, newPosts };
 }

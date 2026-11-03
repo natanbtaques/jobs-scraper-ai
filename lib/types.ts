@@ -18,6 +18,50 @@ export interface JobsDatabase {
   jobs: StoredJob[];
 }
 
+export interface StoredPost {
+  id: string;
+  url: string;
+  authorName: string;
+  authorHeadline: string;
+  content: string;
+  postedAt: string;
+  scrapedAt: string;
+}
+
+export interface PostsDatabase {
+  lastUpdated: string;
+  totalPosts: number;
+  posts: StoredPost[];
+}
+
+export interface PostAnalysis {
+  isJobPost: boolean;
+  matchesProfile: boolean;
+  role: string;
+  seniority: string;
+  workModel: string;
+  stack: string;
+  summary: string;
+}
+
+export type PostAction = "seen" | "applied" | "skip" | "reset";
+
+export interface TelegramInlineButton {
+  text: string;
+  callback_data: string;
+}
+
+export interface TelegramInlineKeyboard {
+  inline_keyboard: TelegramInlineButton[][];
+}
+
+export interface TelegramCallbackQuery {
+  id: string;
+  from: { id: number };
+  data?: string;
+  message?: { message_id: number; chat: { id: number } };
+}
+
 export type JobTrack = "frontend" | "backend" | "fullstack";
 
 export interface KeywordMatch {

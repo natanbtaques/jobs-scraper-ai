@@ -7,6 +7,12 @@
     },
     "api/scrape.ts": {
       "maxDuration": 60
+    },
+    "api/collect-posts.ts": {
+      "maxDuration": 60
+    },
+    "api/telegram-webhook.ts": {
+      "maxDuration": 10
     }
   }
 }
