@@ -84,7 +84,8 @@ scripts/
 
 ### State / storage
 - No in-memory state — fully stateless serverless
-- Persistent state lives in Vercel Blob (`jobs.json`)
+- Persistent state lives in Vercel Blob (`jobs.json`, `posts.json`)
+- Blob reads go through `readBlobJson()` with a `?v=<timestamp>` cache-buster: the public URL is CDN-cached (`s-maxage=300`) and a stale read followed by a save silently drops the previous run (seen Nov/2026: posts saved and notified at 9h vanished after the 10h run). A failed read throws instead of returning an empty database
 - `mergeJobs()` owns all deduplication logic (by ID, then by title+company)
 - Max 1000 jobs kept in storage; sorted by `scrapedAt` descending
 

@@ -12,15 +12,19 @@ function emptyDatabase(): JobsDatabase {
   return { lastUpdated: new Date().toISOString(), totalJobs: 0, jobs: [] };
 }
 
+// The public blob URL is served through a CDN that can return the previous version after an overwrite.
+// A stale read followed by a save silently drops whatever the last run stored, so bypass the cache.
+// A failed read throws instead of returning an empty database, which would wipe the file on the next save.
+async function readBlobJson<T>(url: string): Promise<T> {
+  const response = await fetch(`${url}?v=${Date.now()}`, { headers: { "Cache-Control": "no-cache" } });
+  if (!response.ok) throw new Error(`Failed to read blob ${url}: HTTP ${response.status}`);
+  return (await response.json()) as T;
+}
+
 export async function loadJobs(): Promise<JobsDatabase> {
   const { blobs } = await list({ prefix: BLOB_KEY, limit: 1 });
   if (blobs.length === 0) return emptyDatabase();
-
-  const response = await fetch(blobs[0].url);
-  if (!response.ok) return emptyDatabase();
-
-  const data = (await response.json()) as JobsDatabase;
-  return data;
+  return readBlobJson<JobsDatabase>(blobs[0].url);
 }
 
 export async function saveJobs(db: JobsDatabase): Promise<void> {
@@ -73,11 +77,7 @@ function emptyPostsDatabase(): PostsDatabase {
 export async function loadPosts(): Promise<PostsDatabase> {
   const { blobs } = await list({ prefix: POSTS_BLOB_KEY, limit: 1 });
   if (blobs.length === 0) return emptyPostsDatabase();
-
-  const response = await fetch(blobs[0].url);
-  if (!response.ok) return emptyPostsDatabase();
-
-  return (await response.json()) as PostsDatabase;
+  return readBlobJson<PostsDatabase>(blobs[0].url);
 }
 
 export async function savePosts(db: PostsDatabase): Promise<void> {
