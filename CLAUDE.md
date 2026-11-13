@@ -144,8 +144,9 @@ scripts/
 - Jobs are scored on the first 5000 chars of the description — US-only signals usually sit in the benefits section at the end
 - Jobs with score ≤ 0 are dropped
 - **Work auth penalty** (−200): hard "authorized to work" requirements, citizenship/residency, no-visa-sponsorship (−100)
-- **Remote bonus** +60, Hybrid +5, Onsite −15 — hybrid is checked first, since hybrid postings mention their "home office" days
-- **Stack mismatch** (title only): .NET/C#/Java/PHP/Ruby/Go/Delphi/ABAP/COBOL −80 (−30 when the title also has fullstack/frontend/React/mobile); backend-only title (no fullstack/frontend/React/mobile) −50
+- **Remote bonus** +60, Onsite −15, **Hybrid −300 (excluded)** — checked first, since hybrid postings mention their "home office" days. Hybrid = the word in title/location, or work-model context in the description ("modelo híbrido", "2x por semana", "dias presenciais"); bare "híbrido" in descriptions is mobile tech ("apps híbridos"), and choice phrasing ("ou híbrido", "hybrid or") is flexible, not hybrid
+- **Exclusions need −300, not a lighter penalty**: each run brings only ~8–15 new jobs, so the top 20 sends nearly every positive score — a penalty that leaves the score positive does not keep the job out of Discord
+- **Stack mismatch**: frontend/mobile can be any framework, the backend must be JS/TS or Python. Off-stack (.NET/C#/Java/Spring/PHP/Laravel/Ruby/Rails/Go/Delphi/ABAP/COBOL) in the title −300; frontend/mobile-only titles skip the description check; fullstack/generic titles with off-stack in the description and no Node/Nest/Express/Fastify/Python/Django/Flask/FastAPI −300; backend-only title −50
 - **Foreign location** (non-remote, non-Brazil): −30
 
 ### Output
@@ -159,7 +160,7 @@ scripts/
 - Query in `lib/config.ts` `POST_SEARCH_QUERY`: `(vaga OR contratando) AND ("full stack" OR fullstack OR React OR frontend)`. **LinkedIn post search returns zero results with more than 5 boolean operators** (AND/OR/NOT combined); quotes do not count
 - Apify Task input: that query, `maxPosts` 4, `postedLimit` "1h", `sortBy` "date". Schedule hourly 8h–19h Cuiabá on weekdays (cron `0 12-23 * * 1-5` UTC) ≈ $2.11/month
 - Webhook URL must include `?secret=<CRON_SECRET>`; the endpoint returns 401 otherwise
-- Notifies only `matchesProfile` posts: frontend/mobile with React/Next/React Native/Vue, or fullstack with Node/TS backend; onsite is always excluded in code
+- Notifies only `matchesProfile` posts: remote frontend/mobile with any framework, or fullstack with a Node/TS/Python backend; hybrid and onsite are always excluded in code
 - Env: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `CRON_SECRET` (letters, digits, `_` and `-` only — it is also the Telegram `secret_token`). Errors go to the Discord error embed
 - Each post has inline buttons 👀 Vi / 📨 Candidatei / 🚫 Não interessa; a click swaps them for the status + ↩️ Desfazer. State lives only in the Telegram message (not persisted)
 - Button clicks need a one-time `setWebhook` to `/api/telegram-webhook` with `secret_token=<CRON_SECRET>` and `allowed_updates=["callback_query"]`. Only clicks from `TELEGRAM_CHAT_ID` change anything; the endpoint always answers 200 so Telegram does not redeliver

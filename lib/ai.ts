@@ -123,13 +123,13 @@ export async function analyzeTopJobs(
 const POST_CLASSIFIER_PROMPT = `You classify LinkedIn posts for a Brazilian mid-level (pleno) developer focused on
 frontend and mobile with React, Next.js, React Native, Vue, TypeScript and JavaScript.
 
-A position fits ONLY if one of these is true:
-- Frontend or mobile role whose framework is React, Next.js, React Native or Vue.
-- Fullstack role whose frontend is React/Next.js/Vue AND whose backend is Node.js/TypeScript (or not stated).
+A position fits ONLY if it is fully remote and one of these is true:
+- Frontend or mobile role with any framework (React, Next.js, React Native, Vue, Angular, Flutter, native iOS/Android).
+- Fullstack role whose backend is Node.js/TypeScript/JavaScript or Python (or not stated), with any frontend framework.
 
-It does NOT fit when: the backend or main language is Java, .NET, C#, PHP, Python, Go, Ruby or Kotlin (even
-with React on the frontend); the frontend is only Angular; the role is about SharePoint, Power Platform, SAP,
-low-code, data, QA, DevOps, design, architecture, management or leadership; the role is onsite-only.
+It does NOT fit when: the backend or main language is Java, .NET, C#, PHP, Go or Ruby (even with a
+JavaScript frontend); the role is about SharePoint, Power Platform, SAP, low-code, data, QA, DevOps, design,
+architecture, management or leadership; the role is hybrid or onsite.
 
 Answer ONLY with a JSON object, no markdown:
 {"isJobPost": boolean, "matchesProfile": boolean, "role": string, "seniority": string, "workModel": string, "stack": string, "summary": string}
@@ -162,11 +162,11 @@ function asPostAnalysis(value: unknown): PostAnalysis | null {
   const v = value as Record<string, unknown>;
   if (typeof v.isJobPost !== "boolean" || typeof v.matchesProfile !== "boolean") return null;
   const text = (field: unknown) => (typeof field === "string" ? field.trim() : "");
-  // The model occasionally ignores the onsite rule; enforce it on the extracted field
-  const isOnsite = text(v.workModel).toLowerCase() === "presencial";
+  // The model occasionally ignores the work-model rule; enforce it on the extracted field
+  const notRemote = /^(presencial|h[íi]brido)$/.test(text(v.workModel).toLowerCase());
   return {
     isJobPost: v.isJobPost,
-    matchesProfile: v.isJobPost && v.matchesProfile && !isOnsite,
+    matchesProfile: v.isJobPost && v.matchesProfile && !notRemote,
     role: text(v.role),
     seniority: text(v.seniority),
     workModel: text(v.workModel),

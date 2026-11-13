@@ -52,6 +52,7 @@ const FRONTEND_KEYWORDS: KeywordDef[] = [
   // Tier 2 — strong indicators, specific tools/frameworks
   kw("Next.js", TIER_MAIN, "frontend", /\bnext\.?js\b/i),
   kw("Angular", TIER2, "frontend"),
+  kw("Vue", TIER2, "frontend", /\bvue(\.?js)?\b/i),
   kw("Svelte", TIER2, "frontend"),
   kw("TypeScript", TIER_MAIN, "frontend"),
   kw("Tailwind", TIER2, "frontend", /\btailwind/i),
@@ -144,9 +145,9 @@ const BACKEND_KEYWORDS: KeywordDef[] = [
   kw("Git", TIER3, "backend", /\bgit\b/i),
   kw("Clean Code", TIER3, "backend", /\bclean[\s-]?code/i),
   kw("Linux", TIER3, "backend"),
-  kw("Python", TIER3, "backend"),
-  kw("Django", TIER3, "backend"),
-  kw("FastAPI", TIER3, "backend"),
+  kw("Python", TIER2, "backend"),
+  kw("Django", TIER2, "backend"),
+  kw("FastAPI", TIER2, "backend"),
   kw("Nginx", TIER3, "backend", /\bnginx\b/i),
   kw("ElasticSearch", TIER3, "backend", /\belastic\s*search/i),
 ];
@@ -234,13 +235,21 @@ function getWorkAuthPenalty(description: string): number {
 // --- Work modality bonus -----------------------------------------------
 
 const REMOTE_PATTERN = /\b(remoto|remote|100%?\s*remoto?|trabalho\s+remoto|home[\s-]?office)\b/i;
-const HYBRID_PATTERN = /\b(h[íi]brid[oa]|hybrid)\b/i;
+const HYBRID_WORD_PATTERN = /\b(h[íi]brid[oa]|hybrid)\b/i;
+// Descriptions need work-model context: "aplicativos híbridos"/"hybrid apps" are mobile tech, not a schedule
+const HYBRID_SCHEDULE_PATTERN =
+  /\b(modelo|regime|formato|modalidade|trabalho|atua[çc][ãa]o|vaga|jornada)\s+(de\s+trabalho\s+)?(é\s+)?h[íi]brid[oa]\b|\bh[íi]brid[oa]\s*[(:–-]|\bhybrid\s+(work|working|model|role|position|schedule|setup|arrangement)\b|\(hybrid\)|\b\d\s*x?\s*(dias?|vezes)\s+(na|por)\s+semana\b|\bdias?\s+presencia(l|is)\b|\bdays?\s+(a|per)\s+week\s+(in|at)\s+the\s+office\b/i;
+// "home office, escritório ou modelo híbrido" lets the candidate choose — not a hybrid requirement
+const FLEXIBLE_MODEL_PATTERN = /\bou\s+(em\s+)?(um\s+)?(modelo\s+)?h[íi]brid[oa]\b|\bh[íi]brid[oa]\s+ou\b|\bor\s+hybrid\b|\bhybrid\s+or\b/i;
 const ONSITE_PATTERN = /\b(presencial|on[\s-]?site|onsite)\b/i;
 
 function getWorkModalityBonus(title: string, description: string, location: string): number {
   const text = `${title} ${description} ${location}`;
   // Hybrid first: hybrid postings describe their remote days ("2 dias home office")
-  if (HYBRID_PATTERN.test(text)) return 5;
+  const hybridRequired =
+    HYBRID_WORD_PATTERN.test(`${title} ${location}`) ||
+    (HYBRID_SCHEDULE_PATTERN.test(description) && !FLEXIBLE_MODEL_PATTERN.test(description));
+  if (hybridRequired) return -300;
   if (REMOTE_PATTERN.test(text)) return 60;
   if (ONSITE_PATTERN.test(text)) return -15;
   return 0;
@@ -273,15 +282,24 @@ function getLocationPenalty(title: string, description: string, location: string
 // --- Stack mismatch penalty ---------------------------------------------
 // Descriptions often list React/TS as "diferencial"; the title shows the real main stack.
 
-const OFF_STACK_TITLE_PATTERN = /(^|[^a-z])\.net\b|\bc#|\bjava\b|\bphp\b|\bruby\b|\bgolang\b|\bdelphi\b|\babap\b|\bcobol\b/i;
+// Frontend/mobile can be any framework; the backend must be JavaScript/TypeScript or Python.
+const OFF_STACK_PATTERN =
+  /(^|[^a-z0-9]|asp)\.net\b|\bc#|\bjava\b|\bspring\s*boot\b|\bphp\b|\blaravel\b|\bruby\b|\brails\b|\bgolang\b|\bdelphi\b|\babap\b|\bcobol\b/i;
+const ALLOWED_BACKEND_PATTERN = /\b(node\.?js|node|nest\.?js|express\.?js|fastify|python|django|flask|fastapi)\b/i;
+const FULLSTACK_TITLE_PATTERN = /\bfull[\s-]?stack\b/i;
 const BACKEND_TITLE_PATTERN = /\bback[\s-]?end\b/i;
-const FRONT_OR_FULL_TITLE_PATTERN = /\b(full[\s-]?stack|front[\s-]?end|react|mobile)\b/i;
+const FRONT_TITLE_PATTERN = /\b(front[\s-]?end|react|mobile|ios|android|flutter|angular|vue(\.?js)?|ui)\b/i;
 
-function getStackMismatchPenalty(title: string): number {
-  const frontOrFull = FRONT_OR_FULL_TITLE_PATTERN.test(title);
-  // "Full Stack (Java + React)" is often front-heavy — keep it visible, just below pure JS/TS roles
-  if (OFF_STACK_TITLE_PATTERN.test(title)) return frontOrFull ? -30 : -80;
-  if (BACKEND_TITLE_PATTERN.test(title) && !frontOrFull) return -50;
+function getStackMismatchPenalty(title: string, description: string): number {
+  if (OFF_STACK_PATTERN.test(title)) return -300;
+
+  const fullstack = FULLSTACK_TITLE_PATTERN.test(title);
+  const backend = BACKEND_TITLE_PATTERN.test(title);
+  if (FRONT_TITLE_PATTERN.test(title) && !fullstack && !backend) return 0;
+
+  // Fullstack/generic titles often hide the backend language in the description ("Desenvolvedor Full Stack" + Java)
+  if (OFF_STACK_PATTERN.test(description) && !ALLOWED_BACKEND_PATTERN.test(`${title} ${description}`)) return -300;
+  if (backend && !fullstack) return -50;
   return 0;
 }
 
@@ -403,7 +421,7 @@ export function scoreJob(job: StoredJob, market: "brazil" | "intl" = "brazil"): 
   const gigPenalty = getGigPenalty(job.description, job.company);
   const workAuthPenalty = getWorkAuthPenalty(job.description);
   const eligibilityScore = market === "intl" ? getAbroadEligibilityScore(job.description, job.location) : 0;
-  const stackPenalty = getStackMismatchPenalty(job.title);
+  const stackPenalty = getStackMismatchPenalty(job.title, job.description);
   const score = frontendScore + backendScore + modalityBonus + seniorityBonus + locationPenalty + gigPenalty + workAuthPenalty + eligibilityScore + stackPenalty;
 
   if (score <= 0) return null;
