@@ -1,39 +1,65 @@
-import { list, put } from "@vercel/blob";
+import { del, list, put } from "@vercel/blob";
 import type { JobsDatabase, StoredJob, PostsDatabase, StoredPost } from "./types.js";
 
-const BLOB_KEY = "jobs.json";
 const MAX_JOBS = 1000;
-const POSTS_BLOB_KEY = "posts.json";
 // Only used to skip posts already notified; hourly runs fetch ~4 posts, so 500 covers months
 const MAX_POSTS = 500;
 const STORED_POST_CONTENT_CHARS = 500;
+
+const JOBS_SNAPSHOT_PREFIX = "state/jobs/";
+const POSTS_SNAPSHOT_PREFIX = "state/posts/";
+const LEGACY_JOBS_KEY = "jobs.json";
+const LEGACY_POSTS_KEY = "posts.json";
+const SNAPSHOTS_TO_KEEP = 3;
+
+// Overwriting one blob path does not work: the public URL is CDN-cached with stale-while-revalidate and the
+// query string is ignored, so every read returned the version BEFORE the latest and each save erased the
+// previous run (Nov/2026: half of the hourly runs vanished). Each save writes a new immutable path instead;
+// list() is an API call (not cached), so it always finds the newest snapshot, whose URL was never cached.
+async function readJson<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  // Throwing instead of returning an empty database: an empty read followed by a save would wipe history
+  if (!response.ok) throw new Error(`Failed to read blob ${url}: HTTP ${response.status}`);
+  return (await response.json()) as T;
+}
+
+async function loadLatestSnapshot<T>(prefix: string, legacyKey: string, empty: () => T): Promise<T> {
+  const { blobs } = await list({ prefix });
+  if (blobs.length > 0) {
+    const latest = blobs.reduce((a, b) => (new Date(b.uploadedAt) > new Date(a.uploadedAt) ? b : a));
+    return readJson<T>(latest.url);
+  }
+
+  const legacy = await list({ prefix: legacyKey, limit: 1 });
+  if (legacy.blobs.length > 0) return readJson<T>(legacy.blobs[0].url);
+  return empty();
+}
+
+async function saveSnapshot(prefix: string, data: unknown): Promise<void> {
+  await put(`${prefix}${Date.now()}.json`, JSON.stringify(data), {
+    access: "public",
+    contentType: "application/json",
+    addRandomSuffix: false,
+  });
+
+  const { blobs } = await list({ prefix });
+  const stale = blobs
+    .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime())
+    .slice(SNAPSHOTS_TO_KEEP)
+    .map((b) => b.url);
+  if (stale.length > 0) await del(stale);
+}
 
 function emptyDatabase(): JobsDatabase {
   return { lastUpdated: new Date().toISOString(), totalJobs: 0, jobs: [] };
 }
 
-// The public blob URL is served through a CDN that can return the previous version after an overwrite.
-// A stale read followed by a save silently drops whatever the last run stored, so bypass the cache.
-// A failed read throws instead of returning an empty database, which would wipe the file on the next save.
-async function readBlobJson<T>(url: string): Promise<T> {
-  const response = await fetch(`${url}?v=${Date.now()}`, { headers: { "Cache-Control": "no-cache" } });
-  if (!response.ok) throw new Error(`Failed to read blob ${url}: HTTP ${response.status}`);
-  return (await response.json()) as T;
-}
-
 export async function loadJobs(): Promise<JobsDatabase> {
-  const { blobs } = await list({ prefix: BLOB_KEY, limit: 1 });
-  if (blobs.length === 0) return emptyDatabase();
-  return readBlobJson<JobsDatabase>(blobs[0].url);
+  return loadLatestSnapshot(JOBS_SNAPSHOT_PREFIX, LEGACY_JOBS_KEY, emptyDatabase);
 }
 
 export async function saveJobs(db: JobsDatabase): Promise<void> {
-  const payload = JSON.stringify(db);
-  await put(BLOB_KEY, payload, {
-    access: "public",
-    contentType: "application/json",
-    addRandomSuffix: false,
-  });
+  await saveSnapshot(JOBS_SNAPSHOT_PREFIX, db);
 }
 
 export function mergeJobs(
@@ -75,17 +101,11 @@ function emptyPostsDatabase(): PostsDatabase {
 }
 
 export async function loadPosts(): Promise<PostsDatabase> {
-  const { blobs } = await list({ prefix: POSTS_BLOB_KEY, limit: 1 });
-  if (blobs.length === 0) return emptyPostsDatabase();
-  return readBlobJson<PostsDatabase>(blobs[0].url);
+  return loadLatestSnapshot(POSTS_SNAPSHOT_PREFIX, LEGACY_POSTS_KEY, emptyPostsDatabase);
 }
 
 export async function savePosts(db: PostsDatabase): Promise<void> {
-  await put(POSTS_BLOB_KEY, JSON.stringify(db), {
-    access: "public",
-    contentType: "application/json",
-    addRandomSuffix: false,
-  });
+  await saveSnapshot(POSTS_SNAPSHOT_PREFIX, db);
 }
 
 export function mergePosts(
