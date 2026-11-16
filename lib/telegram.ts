@@ -20,6 +20,14 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// slice() counts UTF-16 units: cutting inside an emoji leaves half a surrogate pair, and Telegram rejects
+// the whole message with "text must be encoded in UTF-8"
+function truncate(text: string, maxLength: number): string {
+  if (text.length <= maxLength) return text;
+  const end = /[\uD800-\uDBFF]/.test(text[maxLength - 1]) ? maxLength - 1 : maxLength;
+  return text.slice(0, end);
+}
+
 function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
@@ -78,12 +86,12 @@ export function formatPostMessage(post: StoredPost, analysis: PostAnalysis | nul
   const author = [post.authorName, post.authorHeadline].filter(Boolean).join(" — ");
   if (author) lines.push("", `👤 ${escapeHtml(author)}`);
 
-  const excerpt = post.content.length > POST_EXCERPT_CHARS ? `${post.content.slice(0, POST_EXCERPT_CHARS)}…` : post.content;
+  const excerpt = post.content.length > POST_EXCERPT_CHARS ? `${truncate(post.content, POST_EXCERPT_CHARS)}…` : post.content;
   lines.push("", `<blockquote>${escapeHtml(excerpt)}</blockquote>`);
 
   if (post.url.startsWith("https://")) lines.push(`🔗 <a href="${escapeHtml(post.url)}">Abrir post</a>`);
 
-  return lines.join("\n").slice(0, TELEGRAM_MAX_LENGTH);
+  return truncate(lines.join("\n"), TELEGRAM_MAX_LENGTH);
 }
 
 export async function notifyPosts(
@@ -93,17 +101,24 @@ export async function notifyPosts(
   delayMs: number
 ): Promise<number> {
   let sent = 0;
-  for (const { post, analysis } of items) {
-    await callTelegram(botToken, "sendMessage", {
-      chat_id: chatId,
-      text: formatPostMessage(post, analysis),
-      parse_mode: "HTML",
-      disable_web_page_preview: true,
-      reply_markup: actionKeyboard(post.id),
-    });
-    sent++;
-    if (sent < items.length) await sleep(delayMs);
+  const failures: string[] = [];
+  // Posts are saved before notifying, so a post that fails here is never retried — don't let it block the rest
+  for (const [index, { post, analysis }] of items.entries()) {
+    try {
+      await callTelegram(botToken, "sendMessage", {
+        chat_id: chatId,
+        text: formatPostMessage(post, analysis),
+        parse_mode: "HTML",
+        disable_web_page_preview: true,
+        reply_markup: actionKeyboard(post.id),
+      });
+      sent++;
+    } catch (err) {
+      failures.push(`${post.url || post.id}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    if (index < items.length - 1) await sleep(delayMs);
   }
+  if (failures.length > 0) throw new Error(`${failures.length}/${items.length} Telegram messages failed — ${failures.join(" | ")}`);
   return sent;
 }
 
