@@ -6,6 +6,9 @@ const TIER1: [number, number] = [10, 5];
 const TIER2: [number, number] = [6, 3];
 const TIER3: [number, number] = [3, 1];
 
+// Below this, jobs matched only incidental keywords (e.g. "SharePoint" + JavaScript scored 14)
+const MIN_SCORE = 30;
+
 interface KeywordDef {
   pattern: RegExp;
   label: string;
@@ -51,8 +54,11 @@ const FRONTEND_KEYWORDS: KeywordDef[] = [
 
   // Tier 2 — strong indicators, specific tools/frameworks
   kw("Next.js", TIER_MAIN, "frontend", /\bnext\.?js\b/i),
-  kw("Angular", TIER2, "frontend"),
-  kw("Vue", TIER2, "frontend", /\bvue(\.?js)?\b/i),
+  kw("Angular", TIER1, "frontend"),
+  kw("RxJS", TIER2, "frontend", /\brxjs\b/i),
+  kw("NgRx", TIER2, "frontend", /\bngrx\b/i),
+  kw("Angular Material", TIER2, "frontend", /\bangular\s+material\b/i),
+  kw("Vue", TIER1, "frontend", /\bvue(\.?js)?\b/i),
   kw("Svelte", TIER2, "frontend"),
   kw("TypeScript", TIER_MAIN, "frontend"),
   kw("Tailwind", TIER2, "frontend", /\btailwind/i),
@@ -137,6 +143,9 @@ const BACKEND_KEYWORDS: KeywordDef[] = [
   kw("OAuth", TIER2, "backend", /\boauth/i),
   kw("JWT", TIER2, "backend", /\bjwt\b/i),
   kw("Jest", TIER_MAIN, "backend", /\bjest\b/i),
+  kw("LLM", TIER2, "backend", /\b(llms?|rag|openai|chatgpt|ia\s+generativa|generative\s+ai|gen\s?ai|ai\s+agents?|agentes?\s+de\s+ia)\b/i),
+  kw("Cypress", TIER2, "backend"),
+  kw("Testing Library", TIER2, "backend", /\btesting[\s-]library\b/i),
 
   // Tier 3 — supporting signals
   kw("SQL", TIER3, "backend", /\bsql\b/i),
@@ -243,7 +252,11 @@ const HYBRID_SCHEDULE_PATTERN =
 const FLEXIBLE_MODEL_PATTERN = /\bou\s+(em\s+)?(um\s+)?(modelo\s+)?h[íi]brid[oa]\b|\bh[íi]brid[oa]\s+ou\b|\bor\s+hybrid\b|\bhybrid\s+or\b/i;
 const ONSITE_PATTERN = /\b(presencial|on[\s-]?site|onsite)\b/i;
 
+const HOME_CITY_PATTERN = /\bcuiab[aá]/i;
+
 function getWorkModalityBonus(title: string, description: string, location: string): number {
+  // Natan lives in Cuiabá: hybrid or onsite there is as good as remote
+  if (HOME_CITY_PATTERN.test(location)) return 60;
   const text = `${title} ${description} ${location}`;
   // Hybrid first: hybrid postings describe their remote days ("2 dias home office")
   const hybridRequired =
@@ -290,8 +303,12 @@ const FULLSTACK_TITLE_PATTERN = /\bfull[\s-]?stack\b/i;
 const BACKEND_TITLE_PATTERN = /\bback[\s-]?end\b/i;
 const FRONT_TITLE_PATTERN = /\b(front[\s-]?end|react|mobile|ios|android|flutter|angular|vue(\.?js)?|ui)\b/i;
 
+// Platform/role niches that list JavaScript in the description but are not product development
+const OFF_ROLE_TITLE_PATTERN =
+  /\b(sharepoint|salesforce|servicenow|power\s*(platform|apps|bi)|dynamics|sap|outsystems|low[\s-]?code|rpa|qa|quality\s+assurance|tester|testes|devops|sre|dados|data\s+(engineer|analyst|scientist))\b/i;
+
 function getStackMismatchPenalty(title: string, description: string): number {
-  if (OFF_STACK_PATTERN.test(title)) return -300;
+  if (OFF_STACK_PATTERN.test(title) || OFF_ROLE_TITLE_PATTERN.test(title)) return -300;
 
   const fullstack = FULLSTACK_TITLE_PATTERN.test(title);
   const backend = BACKEND_TITLE_PATTERN.test(title);
@@ -303,16 +320,36 @@ function getStackMismatchPenalty(title: string, description: string): number {
   return 0;
 }
 
+// --- Candidate requirements (from Natan's application triage) -------------
+// ~4.7 years of experience; only required-years phrasing counts — "filhos de 6 anos" and "há 15 anos" are noise,
+// and ranges ("3-7 years", "3 a 7 anos") start below 6
+const YEARS_REQUIRED_PATTERN =
+  /(?<!\d\s*(-|–|a|to)\s*)\b([6-9]|1\d)\s*\+?\s*(anos|years)\s+(ou\s+mais\s+)?(de\s+)?(experi[êe]ncia|of\s+(professional\s+|hands-on\s+|relevant\s+|industry\s+)?experience)|\b(m[íi]nimo|at\s+least|minimum\s+of)\s+(de\s+)?([6-9]|1\d)\s+(anos|years)|\bexperi[êe]ncia\s+(m[íi]nima\s+)?de\s+([6-9]|1\d)\s*\+?\s*anos/i;
+const RESIDENCY_REQUIRED_PATTERN =
+  /\b(necess[áa]rio|obrigat[óo]rio|precisa|deve|ser)\s+(residir|morar)\s+(em|na|no|nas|nos)\s+(?!(o\s+)?bra[sz]il)/i;
+// "Vagas abertas a PcD" is common and fine; only PcD-exclusive postings are out
+const PCD_EXCLUSIVE_TITLE_PATTERN = /\b(pcd|pwd|pessoas?\s+com\s+defici[eê]ncia|people\s+with\s+disabilit(y|ies))\b/i;
+const PCD_EXCLUSIVE_DESCRIPTION_PATTERN = /\bexclusiva(s|mente)?\s+(para|a)\s+(pcd|pessoas?\s+com\s+defici[eê]ncia)/i;
+
+function getRequirementsPenalty(title: string, description: string): number {
+  if (PCD_EXCLUSIVE_TITLE_PATTERN.test(title) || PCD_EXCLUSIVE_DESCRIPTION_PATTERN.test(description)) return -300;
+  if (YEARS_REQUIRED_PATTERN.test(description)) return -300;
+  if (RESIDENCY_REQUIRED_PATTERN.test(description)) return -300;
+  return 0;
+}
+
 // --- Seniority bonus ---------------------------------------------------
 
 const PLENO_PATTERN = /\bpleno\b/i;
+// Title-only: in descriptions "mid" and "PL/SQL" are noise ("mid-sized company")
+const PLENO_TITLE_PATTERN = /\bpl\b(?!\s*\/\s*sql)|\bmid(dle)?([\s-]?level)?\b|\bsemi[\s-]?s[êe]nior\b/i;
 const JUNIOR_PATTERN = /\b(j[úu]nior|jr\.?|entry[\s-]?level|associate)\b/i;
 const SENIOR_PATTERN = /\bs[êe]nior\b/i;
 
 function getSeniorityBonus(title: string, description: string, market: "brazil" | "intl"): number {
   const text = `${title} ${description}`;
   if (market === "brazil") {
-    if (PLENO_PATTERN.test(text)) return 60;
+    if (PLENO_PATTERN.test(text) || PLENO_TITLE_PATTERN.test(title)) return 60;
     if (SENIOR_PATTERN.test(text)) return 0;
     if (JUNIOR_PATTERN.test(text)) return 5;
     return 0;
@@ -422,9 +459,10 @@ export function scoreJob(job: StoredJob, market: "brazil" | "intl" = "brazil"): 
   const workAuthPenalty = getWorkAuthPenalty(job.description);
   const eligibilityScore = market === "intl" ? getAbroadEligibilityScore(job.description, job.location) : 0;
   const stackPenalty = getStackMismatchPenalty(job.title, job.description);
-  const score = frontendScore + backendScore + modalityBonus + seniorityBonus + locationPenalty + gigPenalty + workAuthPenalty + eligibilityScore + stackPenalty;
+  const requirementsPenalty = getRequirementsPenalty(job.title, job.description);
+  const score = frontendScore + backendScore + modalityBonus + seniorityBonus + locationPenalty + gigPenalty + workAuthPenalty + eligibilityScore + stackPenalty + requirementsPenalty;
 
-  if (score <= 0) return null;
+  if (score < MIN_SCORE) return null;
 
   let track: JobTrack;
   if (frontendScore > 0 && backendScore > 0) track = "fullstack";

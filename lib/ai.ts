@@ -129,7 +129,9 @@ A position fits ONLY if it is fully remote and one of these is true:
 
 It does NOT fit when: the backend or main language is Java, .NET, C#, PHP, Go or Ruby (even with a
 JavaScript frontend); the role is about SharePoint, Power Platform, SAP, low-code, data, QA, DevOps, design,
-architecture, management or leadership; the role is hybrid or onsite.
+architecture, management or leadership; the role is hybrid or onsite; it requires
+6 or more years of experience (he has about 5; ranges like "3-7 years" are fine); it is exclusive to people
+with disabilities (PcD) — postings merely open to PcD are fine. A salary below market is NOT a reason to reject.
 
 Answer ONLY with a JSON object, no markdown:
 {"isJobPost": boolean, "matchesProfile": boolean, "role": string, "seniority": string, "workModel": string, "stack": string, "summary": string}
