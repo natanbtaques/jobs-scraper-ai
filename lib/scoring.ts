@@ -305,7 +305,7 @@ const FRONT_TITLE_PATTERN = /\b(front[\s-]?end|react|mobile|ios|android|flutter|
 
 // Platform/role niches that list JavaScript in the description but are not product development
 const OFF_ROLE_TITLE_PATTERN =
-  /\b(sharepoint|salesforce|servicenow|power\s*(platform|apps|bi)|dynamics|sap|outsystems|low[\s-]?code|rpa|qa|quality\s+assurance|tester|testes|devops|sre|dados|data\s+(engineer|analyst|scientist))\b/i;
+  /\b(sharepoint|salesforce|servicenow|sitecore|power\s*(platform|apps|bi)|dynamics|sap|outsystems|low[\s-]?code|rpa|qa|quality\s+assurance|tester|testes|devops|sre|dados|data\s+(engineer|analyst|scientist)|sales|vendas|marketing|gtm|forward[\s-]deployed|fde|est[aá]gi(o|[aá]ri[oa])|intern(ship)?|trainee|graduate)\b/i;
 
 function getStackMismatchPenalty(title: string, description: string): number {
   if (OFF_STACK_PATTERN.test(title) || OFF_ROLE_TITLE_PATTERN.test(title)) return -300;

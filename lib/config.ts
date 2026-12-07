@@ -30,17 +30,19 @@ export interface Config {
 const POST_SEARCH_QUERY = '(vaga OR contratando) AND ("full stack" OR fullstack OR React OR frontend)';
 
 // BRAZIL: 4 queries targeting Brazil (geoId=106057199) + Remote (f_WT=2)
-// geoId=106057199 = Brazil | f_WT=2 = Remote | f_E=2,3 = Entry/Associate | f_TPR=r86400 = last 24h
+// geoId=106057199 = Brazil | f_WT=2 = Remote | f_E=3,4 = Associate/Mid-Senior | f_TPR=r86400 = last 24h
+// f_E was 2,3 (Entry/Associate), which pulled graduate and intern postings; pleno sits in Associate and Mid-Senior.
 // The Apify actor converts these filters into AI-search text, so f_E is a hint, not a hard filter.
 const BRAZIL_SEARCH_URLS = [
-  // Fullstack PT broad: ("desenvolvedor" OR "programador" OR "engenheiro") AND "fullstack" AND ("pleno" OR "senior" OR "sênior")
-  "https://www.linkedin.com/jobs/search/?keywords=%28%22desenvolvedor%22+OR+%22programador%22+OR+%22engenheiro%22%29+AND+%22fullstack%22+AND+%28%22pleno%22+OR+%22senior%22+OR+%22s%C3%AAnior%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
+  // JS/Python fullstack: ("Node.js" OR "NestJS" OR "Python") AND ("React" OR "Next.js" OR "Vue" OR "Angular") AND ("desenvolvedor" OR "developer" OR "engenheiro" OR "engineer")
+  // Replaced the broad PT fullstack query (Dec/2026): it ranked last in yield and mostly brought .NET/Java/Sitecore
+  "https://www.linkedin.com/jobs/search/?keywords=(%22Node.js%22+OR+%22NestJS%22+OR+%22Python%22)+AND+(%22React%22+OR+%22Next.js%22+OR+%22Vue%22+OR+%22Angular%22)+AND+(%22desenvolvedor%22+OR+%22developer%22+OR+%22engenheiro%22+OR+%22engineer%22)&f_TPR=r86400&f_WT=2&f_E=3%2C4&geoId=106057199&sortBy=DD",
   // Fullstack Hybrid: "fullstack" AND ("desenvolvedor" OR "programador" OR "engenheiro" OR "developer" OR "engineer") AND ("React" OR "TypeScript" OR "Next.js")
-  "https://www.linkedin.com/jobs/search/?keywords=%22fullstack%22+AND+%28%22desenvolvedor%22+OR+%22programador%22+OR+%22engenheiro%22+OR+%22developer%22+OR+%22engineer%22%29+AND+%28%22React%22+OR+%22TypeScript%22+OR+%22Next.js%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
+  "https://www.linkedin.com/jobs/search/?keywords=%22fullstack%22+AND+%28%22desenvolvedor%22+OR+%22programador%22+OR+%22engenheiro%22+OR+%22developer%22+OR+%22engineer%22%29+AND+%28%22React%22+OR+%22TypeScript%22+OR+%22Next.js%22%29&f_TPR=r86400&f_WT=2&f_E=3%2C4&geoId=106057199&sortBy=DD",
   // Mobile — "React Native" AND ("desenvolvedor" OR "programador" OR "engenheiro" OR "developer" OR "engineer")
-  "https://www.linkedin.com/jobs/search/?keywords=%22React+Native%22+AND+%28%22desenvolvedor%22+OR+%22programador%22+OR+%22engenheiro%22+OR+%22developer%22+OR+%22engineer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
+  "https://www.linkedin.com/jobs/search/?keywords=%22React+Native%22+AND+%28%22desenvolvedor%22+OR+%22programador%22+OR+%22engenheiro%22+OR+%22developer%22+OR+%22engineer%22%29&f_TPR=r86400&f_WT=2&f_E=3%2C4&geoId=106057199&sortBy=DD",
   // Frontend — ("frontend" OR "front-end") AND "React" AND ("desenvolvedor" OR "programador" OR "engenheiro" OR "developer" OR "engineer")
-  "https://www.linkedin.com/jobs/search/?keywords=%28%22frontend%22+OR+%22front-end%22%29+AND+%22React%22+AND+%28%22desenvolvedor%22+OR+%22programador%22+OR+%22engenheiro%22+OR+%22developer%22+OR+%22engineer%22%29&f_TPR=r86400&f_WT=2&f_E=2%2C3&geoId=106057199&sortBy=DD",
+  "https://www.linkedin.com/jobs/search/?keywords=%28%22frontend%22+OR+%22front-end%22%29+AND+%22React%22+AND+%28%22desenvolvedor%22+OR+%22programador%22+OR+%22engenheiro%22+OR+%22developer%22+OR+%22engineer%22%29&f_TPR=r86400&f_WT=2&f_E=3%2C4&geoId=106057199&sortBy=DD",
 ];
 
 // INTERNATIONAL: disabled. Worldwide returned almost only US-only jobs, and Latin America (geoId=91000011)

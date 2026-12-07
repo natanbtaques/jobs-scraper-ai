@@ -126,7 +126,7 @@ scripts/
 ## 6. Business Rules
 
 ### Search strategy
-- **4 Brazil queries**: LinkedIn geoId for Brazil + Remote — Fullstack (PT broad, hybrid), React Native, Frontend
+- **4 Brazil queries**: LinkedIn geoId for Brazil + Remote + `f_E=3,4` (Associate/Mid-Senior; `2,3` = Entry/Associate pulled graduate and intern postings) — JS/Python fullstack (Node/Nest/Python + React/Next/Vue/Angular), Fullstack + React/TS, React Native, Frontend + React. The broad PT fullstack query was replaced in Dec/2026: lowest yield, mostly .NET/Java/Sitecore
 - **International queries: disabled.** Worldwide returned almost only US-only jobs; Latin America (`geoId=91000011`) returned country-restricted Spanish-speaking postings (Oct/2026: 157 jobs, 3% in Brazil). Foreign companies hiring Brazilians post with location "Brazil", so the Brazil queries already find them. The intl scoring rules stay in place for jobs located abroad
 - `maxItemsPerQuery`: 6, sent to the actor as `limitPerSource` (24 items/run, 48 items/weekday ≈ $2.21/month)
 - Apify free plan: $5/month, actor charges $0.002/item → `apifyMaxChargePerRunUsd` 0.15 caps each run
@@ -150,7 +150,7 @@ scripts/
 - **Candidate requirements** −300 (from Natan's application triage): 6+ years required ("6+ anos de experiência", "at least 6 years"; ranges like "3-7 years" do not count, he has ~4.7), "necessário residir em <place other than Brazil>", PcD-exclusive postings (PcD in the title or "exclusiva para PcD"; "vagas abertas a PcD" and other affirmative postings stay). **Salary is never a filter**: he accepts offers below his target range
 - **Cuiabá** (his city) in the location: hybrid/onsite count as remote (+60)
 - Angular and Vue are TIER1 (he is open to Angular), plus RxJS/NgRx/Angular Material TIER2 — most Angular postings pair it with a Java/.NET/PHP backend and are dropped by the stack rule; Kotlin/native Android are welcome; LLM/RAG/OpenAI/GenAI, Cypress and Testing Library are TIER2
-- **Off-role title** −300: SharePoint, Salesforce, ServiceNow, Power Platform/Apps/BI, Dynamics, SAP, OutSystems/low-code, RPA, QA/tester, DevOps/SRE, data roles — they list JavaScript in the description but are not product development
+- **Off-role title** −300: internship/trainee/graduate, sales/marketing/GTM, Forward Deployed (FDE), Sitecore, SharePoint, Salesforce, ServiceNow, Power Platform/Apps/BI, Dynamics, SAP, OutSystems/low-code, RPA, QA/tester, DevOps/SRE, data roles — they list JavaScript in the description but are not product development
 - **Foreign location** (non-remote, non-Brazil): −30
 
 ### Output
