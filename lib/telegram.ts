@@ -70,18 +70,14 @@ function statusKeyboard(postId: string, status: Exclude<PostAction, "reset">): T
   };
 }
 
-export function formatPostMessage(post: StoredPost, analysis: PostAnalysis | null): string {
+export function formatPostMessage(post: StoredPost, analysis: PostAnalysis): string {
   const lines: string[] = [];
 
-  if (analysis) {
-    lines.push(`💼 <b>${escapeHtml(analysis.role || "Vaga em post do LinkedIn")}</b>`);
-    const details = [analysis.seniority, analysis.workModel].filter(Boolean).join(" · ");
-    if (details) lines.push(`📍 ${escapeHtml(details)}`);
-    if (analysis.stack) lines.push(`🛠 ${escapeHtml(analysis.stack)}`);
-    if (analysis.summary) lines.push("", escapeHtml(analysis.summary));
-  } else {
-    lines.push("💼 <b>Vaga em post do LinkedIn</b> <i>(sem análise de IA)</i>");
-  }
+  lines.push(`💼 <b>${escapeHtml(analysis.role || "Vaga em post do LinkedIn")}</b>`);
+  const details = [analysis.seniority, analysis.workModel].filter(Boolean).join(" · ");
+  if (details) lines.push(`📍 ${escapeHtml(details)}`);
+  if (analysis.stack) lines.push(`🛠 ${escapeHtml(analysis.stack)}`);
+  if (analysis.summary) lines.push("", escapeHtml(analysis.summary));
 
   const author = [post.authorName, post.authorHeadline].filter(Boolean).join(" — ");
   if (author) lines.push("", `👤 ${escapeHtml(author)}`);
@@ -97,7 +93,7 @@ export function formatPostMessage(post: StoredPost, analysis: PostAnalysis | nul
 export async function notifyPosts(
   botToken: string,
   chatId: string,
-  items: { post: StoredPost; analysis: PostAnalysis | null }[],
+  items: { post: StoredPost; analysis: PostAnalysis }[],
   delayMs: number
 ): Promise<number> {
   let sent = 0;

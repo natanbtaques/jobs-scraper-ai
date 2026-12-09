@@ -32,14 +32,19 @@ async function processPosts(datasetId: string, cfg: Config): Promise<void> {
       return { post, analysis: result.status === "fulfilled" ? result.value : null };
     });
 
-    // Without an analysis (AI down or no key) the post is sent anyway, flagged in the message
-    const toNotify = analyzed.filter(({ analysis }) => analysis === null || analysis.matchesProfile);
+    // Unanalyzed posts are dropped, not sent: in Dec/2026 the AI was out of credit for a whole day and every
+    // unfiltered post (internships, Java, hybrid, job seekers) flooded the chat
+    const toNotify = analyzed.flatMap(({ post, analysis }) => (analysis?.matchesProfile ? [{ post, analysis }] : []));
+    const unanalyzed = analyzed.filter(({ analysis }) => analysis === null).length;
     const sent = await notifyPosts(cfg.telegramBotToken, cfg.telegramChatId, toNotify, cfg.telegramDelayMs);
 
     console.log(
       `Posts: scraped ${scraped.length}, new ${newPosts.length}, after seeker filter ${candidates.length}, ` +
-        `AI-unavailable ${analyzed.filter((a) => a.analysis === null).length}, sent ${sent}`
+        `AI-unavailable ${unanalyzed}, sent ${sent}`
     );
+    if (unanalyzed > 0) {
+      throw new Error(`AI classification failed for ${unanalyzed}/${candidates.length} posts — they were not sent (check GEMINI_API_KEY and the Vercel logs)`);
+    }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("Collect posts failed:", message);

@@ -59,11 +59,11 @@ async function analyzeOneJob(
   const timeout = setTimeout(() => controller.abort(), config.aiTimeoutMs);
 
   try {
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const response = await fetch(config.aiApiUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${config.openRouterApiKey}`,
+        Authorization: `Bearer ${config.aiApiKey}`,
       },
       body: JSON.stringify({
         model: config.aiModel,
@@ -107,8 +107,8 @@ export async function analyzeTopJobs(
   jobs: ScoredJob[],
   config: Config
 ): Promise<(AIAnalysis | null)[]> {
-  if (!config.openRouterApiKey) {
-    console.log("No OPENROUTER_API_KEY — skipping AI analysis");
+  if (!config.aiApiKey) {
+    console.log("No GEMINI_API_KEY — skipping AI analysis");
     return jobs.map(() => null);
   }
 
@@ -178,17 +178,17 @@ function asPostAnalysis(value: unknown): PostAnalysis | null {
 }
 
 export async function classifyPost(post: StoredPost, config: Config): Promise<PostAnalysis | null> {
-  if (!config.openRouterApiKey) return null;
+  if (!config.aiApiKey) return null;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), config.aiTimeoutMs);
 
   try {
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const response = await fetch(config.aiApiUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${config.openRouterApiKey}`,
+        Authorization: `Bearer ${config.aiApiKey}`,
       },
       body: JSON.stringify({
         model: config.aiModel,

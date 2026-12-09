@@ -14,7 +14,8 @@ export interface Config {
   maxBrazilJobs: number;
   maxAbroadJobs: number;
   apifyTimeoutSecs: number;
-  openRouterApiKey: string;
+  aiApiKey: string;
+  aiApiUrl: string;
   aiModel: string;
   aiMaxTokens: number;
   aiTimeoutMs: number;
@@ -61,7 +62,7 @@ export function getConfig(): Config {
   if (!blobToken) throw new Error("Missing BLOB_READ_WRITE_TOKEN");
 
   const cronSecret = process.env.CRON_SECRET ?? "";
-  const openRouterApiKey = process.env.OPENROUTER_API_KEY ?? "";
+  const aiApiKey = process.env.GEMINI_API_KEY ?? "";
   const telegramBotToken = process.env.TELEGRAM_BOT_TOKEN ?? "";
   const telegramChatId = process.env.TELEGRAM_CHAT_ID ?? "";
 
@@ -82,9 +83,11 @@ export function getConfig(): Config {
     maxBrazilJobs: 20,
     maxAbroadJobs: 20,
     apifyTimeoutSecs: 240,
-    openRouterApiKey,
-    // gemini-2.0-flash-001 was removed from OpenRouter (404); 2.5-flash-lite is the cheapest Gemini available
-    aiModel: "google/gemini-2.5-flash-lite",
+    aiApiKey,
+    // Google AI Studio free tier through its OpenAI-compatible endpoint. OpenRouter was dropped in Dec/2026: its
+    // free credit ran out (HTTP 402). With no billing account linked to the project, Google never charges
+    aiApiUrl: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    aiModel: "gemini-3.5-flash-lite",
     aiMaxTokens: 400,
     aiTimeoutMs: 15000,
     postSearchQuery: POST_SEARCH_QUERY,

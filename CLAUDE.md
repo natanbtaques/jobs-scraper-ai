@@ -6,7 +6,7 @@
 |---|---|
 | Name | natan-jobs-automation |
 | Type | Serverless automation (Vercel + Node.js) |
-| Stack | TypeScript · Vercel Functions · Apify · Vercel Blob · OpenRouter (Gemini) · Discord Webhooks · Telegram Bot API |
+| Stack | TypeScript · Vercel Functions · Apify · Vercel Blob · Gemini API (Google AI Studio, free tier) · Discord Webhooks · Telegram Bot API |
 | Node | ES2022, `"type": "module"` |
 | Key libs | `apify-client`, `@vercel/blob` |
 | Deploy | Vercel (serverless functions in `api/`) |
@@ -31,7 +31,7 @@ lib/          # Business logic, no HTTP concerns
   apify.ts    # Apify client wrapper (normalize, scrape, start async)
   storage.ts  # Vercel Blob read/write + job deduplication/merge
   scoring.ts  # Keyword scoring engine + all penalty/bonus functions
-  ai.ts       # OpenRouter (Gemini) analysis for top jobs
+  ai.ts       # Gemini analysis for top jobs + post classification
   discord.ts  # Embed builders + webhook sender + rate-limit handling
   telegram.ts # Post message formatter + Telegram sendMessage (posts flow)
 
@@ -62,7 +62,7 @@ scripts/
   → lib/storage.ts loadPosts() / mergePosts() / savePosts()   # posts.json, saved BEFORE notifying
   → lib/scoring.ts isJobSeekerPost()      # drops "estou aberto a oportunidades", portfolios, #opentowork
   → lib/ai.ts classifyPost()              # isJobPost + matchesProfile + role/seniority/workModel/stack
-  → lib/telegram.ts notifyPosts()         # matches (or posts the AI could not analyze, flagged)
+  → lib/telegram.ts notifyPosts()         # matches only; posts the AI could not analyze are dropped and reported to Discord
 ```
 
 ### No path aliases — plain relative imports (`../lib/...`).
@@ -155,14 +155,16 @@ scripts/
 
 ### Output
 - Top 20 Brazil + top 20 International after scoring
-- Top 5 overall analyzed by AI (`google/gemini-2.5-flash-lite` via OpenRouter) — skipped if no `OPENROUTER_API_KEY`. OpenRouter retires models (2.0-flash-001 started returning 404 and AI analysis failed silently): if AI fields disappear from Discord, check the model first
+- Top 5 overall analyzed by AI (`gemini-3.5-flash-lite` via Google AI Studio, OpenAI-compatible endpoint; 2.5-flash-lite returns 404 for keys created after its retirement) — skipped if no `GEMINI_API_KEY`. **Free tier only**: Natan wants no paid AI key, so never link a billing account to the AI Studio project (without one Google only rejects calls over the limit, never charges). OpenRouter was dropped in Dec/2026: its free credit ran out (HTTP 402) and, since unanalyzed posts were sent unfiltered, a whole day of junk reached Telegram. Google retires models too: if AI fields disappear from Discord, check the model first
 - Discord: header → 🇧🇷 Brazil section → 🌎 International section; AI jobs posted first within each section
 - Rate limiting: 5 jobs per batch, 1500 ms delay between messages
 
 ### LinkedIn posts flow (Telegram)
 - Actor `harvestapi/linkedin-post-search` (no cookies/login), $0.002/post, $0.001 per empty search
 - Query in `lib/config.ts` `POST_SEARCH_QUERY`: `(vaga OR contratando) AND ("full stack" OR fullstack OR React OR frontend)`. **LinkedIn post search returns zero results with more than 5 boolean operators** (AND/OR/NOT combined); quotes do not count
-- Apify Task input: that query, `maxPosts` 4, `postedLimit` "1h", `sortBy` "date". Schedule hourly 8h–19h Cuiabá on weekdays (cron `0 12-23 * * 1-5` UTC) ≈ $2.11/month
+- Hourly task `linkedin-posts-telegram`: that query, `maxPosts` 6, `postedLimit` "1h", `sortBy` "date", 8h–19h Cuiabá on weekdays (cron `0 12-23 * * 1-5` UTC). With 4, 48% of runs hit the cap and dropped posts (Dec/2026)
+- Morning task `linkedin-posts-telegram-morning`: same input with `maxPosts` 10, `postedLimit` "24h", at 7h Cuiabá (cron `0 11 * * 1-5` UTC) — catches posts from 19h–7h, when the hourly task does not run. Repeats from the day before are dropped by `mergePosts`
+- Budget (Dec/2026): jobs ≈ $2.10 + hourly posts ≈ $1.70 + morning ≈ $0.45 ≈ $4.3–4.7 of $5/month. Hitting the limit stops all runs until the cycle resets — check usage before raising any cap
 - Webhook URL must include `?secret=<CRON_SECRET>`; the endpoint returns 401 otherwise
 - Notifies only `matchesProfile` posts: remote frontend/mobile with any framework, or fullstack with a Node/TS/Python backend; not 6+ years required, not PcD-exclusive, salary never rejects; hybrid and onsite are always excluded in code
 - Env: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `CRON_SECRET` (letters, digits, `_` and `-` only — it is also the Telegram `secret_token`). Errors go to the Discord error embed
