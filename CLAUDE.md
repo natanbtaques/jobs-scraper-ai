@@ -155,7 +155,7 @@ scripts/
 
 ### Output
 - Top 20 Brazil + top 20 International after scoring
-- Top 5 overall analyzed by AI (`gemini-3.5-flash-lite` via Google AI Studio, OpenAI-compatible endpoint; 2.5-flash-lite returns 404 for keys created after its retirement) — skipped if no `GEMINI_API_KEY`. **Free tier only**: Natan wants no paid AI key, so never link a billing account to the AI Studio project (without one Google only rejects calls over the limit, never charges). OpenRouter was dropped in Dec/2026: its free credit ran out (HTTP 402) and, since unanalyzed posts were sent unfiltered, a whole day of junk reached Telegram. Google retires models too: if AI fields disappear from Discord, check the model first
+- Top 5 overall analyzed by AI (`gemini-3.5-flash-lite` via Google AI Studio, OpenAI-compatible endpoint; 2.5-flash-lite returns 404 for keys created after its retirement) — skipped if no `GEMINI_API_KEY`. **Free tier only**: Natan wants no paid AI key, so never link a billing account to the AI Studio project (without one Google only rejects calls over the limit, never charges). OpenRouter was dropped in Dec/2026: its free credit ran out (HTTP 402) and, since unanalyzed posts were sent unfiltered, a whole day of junk reached Telegram. The free tier answers 503 "high demand" in bursts (Dec/2026: 2 of 5 posts failed): `requestCompletion` retries 429/503 up to `aiMaxAttempts` 3. Google retires models too: if AI fields disappear from Discord, check the model first
 - Discord: header → 🇧🇷 Brazil section → 🌎 International section; AI jobs posted first within each section
 - Rate limiting: 5 jobs per batch, 1500 ms delay between messages
 

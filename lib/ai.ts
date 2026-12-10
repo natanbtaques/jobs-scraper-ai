@@ -51,30 +51,41 @@ function parseAIResponse(raw: string): AIAnalysis {
   return { companySummary, roleSummary, fitAnalysis, flags, raw };
 }
 
+const RETRYABLE_STATUSES = new Set([429, 503]);
+
+// The free tier answers 503 "high demand" or 429 in short bursts; a retry a few seconds later usually succeeds
+async function requestCompletion(config: Config, body: object): Promise<Response> {
+  for (let attempt = 1; ; attempt++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), config.aiTimeoutMs);
+    try {
+      const response = await fetch(config.aiApiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.aiApiKey}` },
+        body: JSON.stringify({ model: config.aiModel, ...body }),
+        signal: controller.signal,
+      });
+      if (!RETRYABLE_STATUSES.has(response.status) || attempt >= config.aiMaxAttempts) return response;
+      console.log(`AI returned HTTP ${response.status}, retrying (attempt ${attempt + 1}/${config.aiMaxAttempts})`);
+    } finally {
+      clearTimeout(timeout);
+    }
+    await new Promise((resolve) => setTimeout(resolve, config.aiRetryDelayMs * attempt));
+  }
+}
+
 async function analyzeOneJob(
   job: ScoredJob,
   config: Config
 ): Promise<AIAnalysis | null> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), config.aiTimeoutMs);
-
   try {
-    const response = await fetch(config.aiApiUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${config.aiApiKey}`,
-      },
-      body: JSON.stringify({
-        model: config.aiModel,
-        max_tokens: config.aiMaxTokens,
-        temperature: 0.3,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: buildUserPrompt(job) },
-        ],
-      }),
-      signal: controller.signal,
+    const response = await requestCompletion(config, {
+      max_tokens: config.aiMaxTokens,
+      temperature: 0.3,
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: buildUserPrompt(job) },
+      ],
     });
 
     if (!response.ok) {
@@ -98,8 +109,6 @@ async function analyzeOneJob(
       console.error(`AI analysis error for "${job.title}":`, err);
     }
     return null;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -180,27 +189,15 @@ function asPostAnalysis(value: unknown): PostAnalysis | null {
 export async function classifyPost(post: StoredPost, config: Config): Promise<PostAnalysis | null> {
   if (!config.aiApiKey) return null;
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), config.aiTimeoutMs);
-
   try {
-    const response = await fetch(config.aiApiUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${config.aiApiKey}`,
-      },
-      body: JSON.stringify({
-        model: config.aiModel,
-        max_tokens: 300,
-        temperature: 0,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: POST_CLASSIFIER_PROMPT },
-          { role: "user", content: `Author: ${post.authorName} — ${post.authorHeadline}\n\nPost:\n${post.content}` },
-        ],
-      }),
-      signal: controller.signal,
+    const response = await requestCompletion(config, {
+      max_tokens: 300,
+      temperature: 0,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: POST_CLASSIFIER_PROMPT },
+        { role: "user", content: `Author: ${post.authorName} — ${post.authorHeadline}\n\nPost:\n${post.content}` },
+      ],
     });
 
     if (!response.ok) {
@@ -215,7 +212,5 @@ export async function classifyPost(post: StoredPost, config: Config): Promise<Po
   } catch (err) {
     console.error(`Post classification error for ${post.id}:`, err instanceof Error ? err.message : err);
     return null;
-  } finally {
-    clearTimeout(timeout);
   }
 }

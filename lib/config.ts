@@ -19,6 +19,8 @@ export interface Config {
   aiModel: string;
   aiMaxTokens: number;
   aiTimeoutMs: number;
+  aiMaxAttempts: number;
+  aiRetryDelayMs: number;
   postSearchQuery: string;
   maxPostsPerRun: number;
   telegramBotToken: string;
@@ -90,6 +92,9 @@ export function getConfig(): Config {
     aiModel: "gemini-3.5-flash-lite",
     aiMaxTokens: 400,
     aiTimeoutMs: 15000,
+    // Retries on 429/503 wait 3 s, then 6 s — short enough to fit the 60 s function limit
+    aiMaxAttempts: 3,
+    aiRetryDelayMs: 3000,
     postSearchQuery: POST_SEARCH_QUERY,
     // Hourly 8h–19h Cuiabá on weekdays: 4 posts × 12 runs × 22 days × $0.002 ≈ $2.11/month
     maxPostsPerRun: 4,
