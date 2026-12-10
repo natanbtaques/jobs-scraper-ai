@@ -14,18 +14,25 @@ export interface Config {
   maxBrazilJobs: number;
   maxAbroadJobs: number;
   apifyTimeoutSecs: number;
-  aiApiKey: string;
-  aiApiUrl: string;
-  aiModel: string;
+  aiProviders: AIProvider[];    // tried in order; only providers with an API key are listed
   aiMaxTokens: number;
-  aiTimeoutMs: number;
-  aiMaxAttempts: number;
   aiRetryDelayMs: number;
   postSearchQuery: string;
   maxPostsPerRun: number;
   telegramBotToken: string;
   telegramChatId: string;
   telegramDelayMs: number;
+}
+
+export interface AIProvider {
+  name: string;
+  apiUrl: string;
+  apiKey: string;
+  model: string;
+  extraBody: Record<string, unknown>;
+  reasoningTokens: number;      // added to max_tokens: reasoning models spend tokens thinking before the answer
+  timeoutMs: number;
+  maxAttempts: number;
 }
 
 // LinkedIn post search accepts at most 5 boolean operators (AND/OR/NOT combined) — a 6th returns zero results.
@@ -64,7 +71,8 @@ export function getConfig(): Config {
   if (!blobToken) throw new Error("Missing BLOB_READ_WRITE_TOKEN");
 
   const cronSecret = process.env.CRON_SECRET ?? "";
-  const aiApiKey = process.env.GEMINI_API_KEY ?? "";
+  const openRouterApiKey = process.env.OPENROUTER_API_KEY?.trim() ?? "";
+  const geminiApiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
   const telegramBotToken = process.env.TELEGRAM_BOT_TOKEN ?? "";
   const telegramChatId = process.env.TELEGRAM_CHAT_ID ?? "";
 
@@ -85,15 +93,33 @@ export function getConfig(): Config {
     maxBrazilJobs: 20,
     maxAbroadJobs: 20,
     apifyTimeoutSecs: 240,
-    aiApiKey,
-    // Google AI Studio free tier through its OpenAI-compatible endpoint. OpenRouter was dropped in Dec/2026: its
-    // free credit ran out (HTTP 402). With no billing account linked to the project, Google never charges
-    aiApiUrl: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-    aiModel: "gemini-3.5-flash-lite",
+    // Free models only — never a paid one: the OpenRouter key has $0 credit and the AI Studio project no billing.
+    // Worst case per call: 15 s + 12 s + 3 s wait + 12 s = 42 s, inside the 60 s function limit
+    aiProviders: [
+      {
+        // ":free" models cost $0 but allow 50 requests/day on this key; past that, 429 sends the call to Gemini
+        name: "OpenRouter",
+        apiUrl: "https://openrouter.ai/api/v1/chat/completions",
+        apiKey: openRouterApiKey,
+        model: "meta/muse-ember-1.1:free",
+        extraBody: { reasoning: { effort: "low" } },
+        reasoningTokens: 1700,
+        timeoutMs: 15000,
+        maxAttempts: 1,
+      },
+      {
+        // The free tier answers 503 "high demand" in bursts that can outlast a few retries (Dec/2026)
+        name: "Gemini",
+        apiUrl: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        apiKey: geminiApiKey,
+        model: "gemini-3.5-flash-lite",
+        extraBody: {},
+        reasoningTokens: 0,
+        timeoutMs: 12000,
+        maxAttempts: 2,
+      },
+    ].filter((provider) => provider.apiKey !== ""),
     aiMaxTokens: 400,
-    aiTimeoutMs: 15000,
-    // Retries on 429/503 wait 3 s, then 6 s — short enough to fit the 60 s function limit
-    aiMaxAttempts: 3,
     aiRetryDelayMs: 3000,
     postSearchQuery: POST_SEARCH_QUERY,
     // Hourly 8h–19h Cuiabá on weekdays: 4 posts × 12 runs × 22 days × $0.002 ≈ $2.11/month

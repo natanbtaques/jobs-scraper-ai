@@ -43,7 +43,7 @@ async function processPosts(datasetId: string, cfg: Config): Promise<void> {
         `AI-unavailable ${unanalyzed}, sent ${sent}`
     );
     if (unanalyzed > 0) {
-      throw new Error(`AI classification failed for ${unanalyzed}/${candidates.length} posts — they were not sent (check GEMINI_API_KEY and the Vercel logs)`);
+      throw new Error(`AI classification failed for ${unanalyzed}/${candidates.length} posts — they were not sent (OpenRouter and Gemini both failed — check the Vercel logs)`);
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

@@ -1,5 +1,5 @@
 import type { ScoredJob, AIAnalysis, StoredPost, PostAnalysis } from "./types.js";
-import type { Config } from "./config.js";
+import type { AIProvider, Config } from "./config.js";
 
 const SYSTEM_PROMPT = `Analyze this job for a developer with two profiles:
 
@@ -51,73 +51,100 @@ function parseAIResponse(raw: string): AIAnalysis {
   return { companySummary, roleSummary, fitAnalysis, flags, raw };
 }
 
+interface CompletionRequest {
+  maxTokens: number;
+  temperature: number;
+  json: boolean;
+  messages: { role: "system" | "user"; content: string }[];
+}
+
 const RETRYABLE_STATUSES = new Set([429, 503]);
 
-// The free tier answers 503 "high demand" or 429 in short bursts; a retry a few seconds later usually succeeds
-async function requestCompletion(config: Config, body: object): Promise<Response> {
-  for (let attempt = 1; ; attempt++) {
+async function requestFromProvider(
+  provider: AIProvider,
+  config: Config,
+  request: CompletionRequest,
+  label: string
+): Promise<string | null> {
+  for (let attempt = 1; attempt <= provider.maxAttempts; attempt++) {
+    if (attempt > 1) await new Promise((resolve) => setTimeout(resolve, config.aiRetryDelayMs));
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), config.aiTimeoutMs);
+    const timeout = setTimeout(() => controller.abort(), provider.timeoutMs);
     try {
-      const response = await fetch(config.aiApiUrl, {
+      const response = await fetch(provider.apiUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.aiApiKey}` },
-        body: JSON.stringify({ model: config.aiModel, ...body }),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${provider.apiKey}` },
+        body: JSON.stringify({
+          model: provider.model,
+          max_tokens: request.maxTokens + provider.reasoningTokens,
+          temperature: request.temperature,
+          ...(request.json ? { response_format: { type: "json_object" } } : {}),
+          ...provider.extraBody,
+          messages: request.messages,
+        }),
         signal: controller.signal,
       });
-      if (!RETRYABLE_STATUSES.has(response.status) || attempt >= config.aiMaxAttempts) return response;
-      console.log(`AI returned HTTP ${response.status}, retrying (attempt ${attempt + 1}/${config.aiMaxAttempts})`);
+      if (!response.ok) {
+        console.error(`${provider.name} returned HTTP ${response.status} for ${label} (attempt ${attempt}/${provider.maxAttempts})`);
+        if (RETRYABLE_STATUSES.has(response.status)) continue;
+        return null;
+      }
+      const data = (await response.json()) as { choices?: { message?: { content?: string | null } }[] };
+      const content = data.choices?.[0]?.message?.content;
+      if (content) return content;
+      console.error(`${provider.name} returned empty content for ${label}`);
+      return null;
+    } catch (err) {
+      const reason = err instanceof Error && err.name === "AbortError" ? "timed out" : err instanceof Error ? err.message : String(err);
+      console.error(`${provider.name} ${reason} for ${label} (attempt ${attempt}/${provider.maxAttempts})`);
     } finally {
       clearTimeout(timeout);
     }
-    await new Promise((resolve) => setTimeout(resolve, config.aiRetryDelayMs * attempt));
   }
+  return null;
 }
 
-async function analyzeOneJob(
-  job: ScoredJob,
-  config: Config
-): Promise<AIAnalysis | null> {
-  try {
-    const response = await requestCompletion(config, {
-      max_tokens: config.aiMaxTokens,
+// Free tiers fail in bursts (OpenRouter's daily cap, Gemini's 503 "high demand"), so each call falls through
+// the providers in order until one gives a usable answer
+async function completeWithFallback<T>(
+  config: Config,
+  request: CompletionRequest,
+  parse: (content: string) => T | null,
+  label: string
+): Promise<T | null> {
+  for (const provider of config.aiProviders) {
+    const content = await requestFromProvider(provider, config, request, label);
+    if (content === null) continue;
+    const result = parse(content);
+    if (result !== null) return result;
+    console.error(`${provider.name} returned an unusable answer for ${label}`);
+  }
+  return null;
+}
+
+function analyzeOneJob(job: ScoredJob, config: Config): Promise<AIAnalysis | null> {
+  return completeWithFallback(
+    config,
+    {
+      maxTokens: config.aiMaxTokens,
       temperature: 0.3,
+      json: false,
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: buildUserPrompt(job) },
       ],
-    });
-
-    if (!response.ok) {
-      console.error(`AI analysis failed for "${job.title}": HTTP ${response.status}`);
-      return null;
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const data: any = await response.json();
-    const content = data?.choices?.[0]?.message?.content;
-    if (!content) {
-      console.error(`AI returned empty content for "${job.title}"`);
-      return null;
-    }
-
-    return parseAIResponse(content);
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") {
-      console.error(`AI analysis timed out for "${job.title}"`);
-    } else {
-      console.error(`AI analysis error for "${job.title}":`, err);
-    }
-    return null;
-  }
+    },
+    parseAIResponse,
+    `job "${job.title}"`
+  );
 }
 
 export async function analyzeTopJobs(
   jobs: ScoredJob[],
   config: Config
 ): Promise<(AIAnalysis | null)[]> {
-  if (!config.aiApiKey) {
-    console.log("No GEMINI_API_KEY — skipping AI analysis");
+  if (config.aiProviders.length === 0) {
+    console.log("No OPENROUTER_API_KEY or GEMINI_API_KEY — skipping AI analysis");
     return jobs.map(() => null);
   }
 
@@ -186,31 +213,19 @@ function asPostAnalysis(value: unknown): PostAnalysis | null {
   };
 }
 
-export async function classifyPost(post: StoredPost, config: Config): Promise<PostAnalysis | null> {
-  if (!config.aiApiKey) return null;
-
-  try {
-    const response = await requestCompletion(config, {
-      max_tokens: 300,
+export function classifyPost(post: StoredPost, config: Config): Promise<PostAnalysis | null> {
+  return completeWithFallback(
+    config,
+    {
+      maxTokens: 300,
       temperature: 0,
-      response_format: { type: "json_object" },
+      json: true,
       messages: [
         { role: "system", content: POST_CLASSIFIER_PROMPT },
         { role: "user", content: `Author: ${post.authorName} — ${post.authorHeadline}\n\nPost:\n${post.content}` },
       ],
-    });
-
-    if (!response.ok) {
-      console.error(`Post classification failed for ${post.id}: HTTP ${response.status}`);
-      return null;
-    }
-
-    const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
-    const analysis = asPostAnalysis(parseFirstJsonObject(data.choices?.[0]?.message?.content ?? ""));
-    if (!analysis) console.error(`Post classification returned no valid JSON for ${post.id}`);
-    return analysis;
-  } catch (err) {
-    console.error(`Post classification error for ${post.id}:`, err instanceof Error ? err.message : err);
-    return null;
-  }
+    },
+    (content) => asPostAnalysis(parseFirstJsonObject(content)),
+    `post ${post.id}`
+  );
 }
