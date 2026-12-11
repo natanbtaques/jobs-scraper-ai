@@ -17,6 +17,10 @@ export interface Config {
   aiProviders: AIProvider[];    // tried in order; only providers with an API key are listed
   aiMaxTokens: number;
   aiRetryDelayMs: number;
+  analyzerApiUrl: string;       // "" disables the analyzer API: jobs are scored and analyzed locally
+  analyzerApiKey: string;
+  analyzerTimeoutMs: number;
+  analyzerBatchSize: number;
   postSearchQuery: string;
   maxPostsPerRun: number;
   telegramBotToken: string;
@@ -75,6 +79,8 @@ export function getConfig(): Config {
   const geminiApiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
   const telegramBotToken = process.env.TELEGRAM_BOT_TOKEN ?? "";
   const telegramChatId = process.env.TELEGRAM_CHAT_ID ?? "";
+  const analyzerApiUrl = (process.env.ANALYZER_API_URL?.trim() ?? "").replace(/\/+$/, "");
+  const analyzerApiKey = process.env.ANALYZER_API_KEY?.trim() ?? "";
 
   return {
     apifyToken,
@@ -121,6 +127,11 @@ export function getConfig(): Config {
     ].filter((provider) => provider.apiKey !== ""),
     aiMaxTokens: 400,
     aiRetryDelayMs: 3000,
+    analyzerApiUrl,
+    analyzerApiKey,
+    // Under API Gateway's 30 s limit, and leaves room for the local fallback and Discord within the 60 s function
+    analyzerTimeoutMs: 28000,
+    analyzerBatchSize: 100,       // the API accepts at most 100 jobs per request
     postSearchQuery: POST_SEARCH_QUERY,
     // Hourly 8h–19h Cuiabá on weekdays: 4 posts × 12 runs × 22 days × $0.002 ≈ $2.11/month
     maxPostsPerRun: 4,

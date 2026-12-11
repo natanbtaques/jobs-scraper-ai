@@ -5,6 +5,8 @@ import { loadJobs, saveJobs, mergeJobs } from "../lib/storage.js";
 import { scoreJobs } from "../lib/scoring.js";
 import { analyzeTopJobs } from "../lib/ai.js";
 import { notifyNewJobs, notifyError } from "../lib/discord.js";
+import { isAnalyzerEnabled, rankWithAnalyzer, warmUpAnalyzer } from "../lib/analyzer.js";
+import type { RankedJobs } from "../lib/analyzer.js";
 import type { StoredJob, AIAnalysis } from "../lib/types.js";
 
 export const config = { maxDuration: 60 };
@@ -35,8 +37,38 @@ function isBrazilLocation(location: string): boolean {
   return /brazil|brasil|são paulo|sao paulo|rio de janeiro|curitiba|belo horizonte|brasília|brasilia|recife|salvador|fortaleza|porto alegre|florianópolis|florianopolis|campinas|goiânia|goiania|manaus|belém|belem|vitória|joão pessoa|joao pessoa|natal|maceió|maceio/.test(loc);
 }
 
+async function rankLocally(newJobs: StoredJob[], cfg: Config, withAI: boolean): Promise<RankedJobs> {
+  const newBrazilJobs = newJobs.filter((j) => isBrazilLocation(j.location));
+  const newIntlJobs = newJobs.filter((j) => !isBrazilLocation(j.location));
+  const brazil = scoreJobs(newBrazilJobs, "brazil").slice(0, cfg.maxBrazilJobs);
+  const abroad = scoreJobs(newIntlJobs, "intl").slice(0, cfg.maxAbroadJobs);
+  if (!withAI) return { brazil, abroad, aiAnalyses: new Map() };
+
+  const top5 = [...brazil, ...abroad].sort((a, b) => b.score - a.score).slice(0, 5);
+  const aiResults = await analyzeTopJobs(top5, cfg);
+  const aiAnalyses = new Map<string, AIAnalysis | null>(top5.map((j, i) => [j.id, aiResults[i]]));
+  return { brazil, abroad, aiAnalyses };
+}
+
+async function rankNewJobs(newJobs: StoredJob[], cfg: Config): Promise<RankedJobs> {
+  if (!isAnalyzerEnabled(cfg)) return rankLocally(newJobs, cfg, true);
+  if (newJobs.length === 0) return { brazil: [], abroad: [], aiAnalyses: new Map() };
+  try {
+    return await rankWithAnalyzer(newJobs, cfg);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("Analyzer API failed, scoring locally:", message);
+    try {
+      await notifyError(cfg.discordWebhookUrl, `Analyzer API failed (${message}). Jobs were scored locally, without AI.`);
+    } catch {}
+    // Local AI can take 42 s, which no longer fits in the 60 s function after waiting for the API
+    return rankLocally(newJobs, cfg, false);
+  }
+}
+
 async function processDataset(datasetId: string, cfg: Config): Promise<void> {
   try {
+    if (isAnalyzerEnabled(cfg)) warmUpAnalyzer(cfg);
     const apifyUrl = `https://api.apify.com/v2/datasets/${datasetId}/items?token=${cfg.apifyToken}`;
     const res = await fetch(apifyUrl);
     if (!res.ok) throw new Error(`Failed to fetch dataset: ${res.status}`);
@@ -56,34 +88,23 @@ async function processDataset(datasetId: string, cfg: Config): Promise<void> {
       jobs: merged,
     });
 
-    // Split by location and score with market-specific seniority
-    const newBrazilJobs = newJobs.filter((j) => isBrazilLocation(j.location));
-    const newIntlJobs = newJobs.filter((j) => !isBrazilLocation(j.location));
-
-    const topBrazil = scoreJobs(newBrazilJobs, "brazil").slice(0, cfg.maxBrazilJobs);
-    const topAbroad = scoreJobs(newIntlJobs, "intl").slice(0, cfg.maxAbroadJobs);
+    const { brazil: topBrazil, abroad: topAbroad, aiAnalyses } = await rankNewJobs(newJobs, cfg);
     const top = [...topBrazil, ...topAbroad];
     console.log(`Scored: ${topBrazil.length} Brazil + ${topAbroad.length} abroad (${top.length} total)`);
-
-    // AI analysis on top 5 overall
-    const top5 = [...top].sort((a, b) => b.score - a.score).slice(0, 5);
-    const aiResults = await analyzeTopJobs(top5, cfg);
-    const aiMap = new Map<string, AIAnalysis | null>(
-      top5.map((j, i) => [j.id, aiResults[i]])
-    );
 
     if (top.length > 0) {
       await notifyNewJobs(
         cfg.discordWebhookUrl,
         topBrazil,
         topAbroad,
-        aiMap,
+        aiAnalyses,
         cfg.discordBatchSize,
         cfg.discordDelayMs,
       );
     }
 
-    console.log(`Collect done: notified ${top.length}, AI analyzed ${aiResults.filter(Boolean).length}`);
+    const analyzed = [...aiAnalyses.values()].filter(Boolean).length;
+    console.log(`Collect done: notified ${top.length}, AI analyzed ${analyzed}`);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("Collect failed:", message);
